@@ -10,16 +10,19 @@
 
 ## 목차
 
+처음 쓸 때는 1~7을 순서대로 읽습니다. 8~11은 필요할 때 찾아보는 자료입니다.
+
 1. [진입점](#진입점)
 2. [설치](#설치)
 3. [시작하기](#시작하기)
-4. [Renderer에서 쓰기](#renderer에서-쓰기): API 모양, RPC, State, Event, 오류 코드, 구독 종료 원인, `api.dispose()`
+4. [Renderer에서 쓰기](#renderer에서-쓰기): API 모양, RPC, State, Event, `api.dispose()`
 5. [프레임워크 연동](#프레임워크-연동): React, Event·RPC 직접 사용, TanStack Query
 6. [Main 구현](#main-구현): `impl`과 `authorize`, 스키마, 허용 에러 코드, Event buffer, State source 교체
 7. [Electron 연결](#electron-연결): 보안 설정, 기본값, 명시 형태
 8. [한도와 진단](#한도와-진단): 값 규칙과 크기 한도, 세션 자원 한도, Main 진단, Renderer 진단
 9. [테스트](#테스트)
-10. [범위 밖](#범위-밖)
+10. [레퍼런스](#레퍼런스): [오류 코드](#오류-코드), [구독 종료 원인](#구독-종료-원인)
+11. [범위 밖](#범위-밖)
 
 동작의 모든 경우와 설계 이유는 [설계 문서](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/README.md)에 있습니다. 이 README는 사용법만 다룹니다.
 
@@ -158,6 +161,18 @@ const result = await api.device.rpc.connect(undefined, {
 
 응답, 취소, 제한 시간 중 먼저 일어난 하나만 결과가 됩니다. 실패는 `code`를 가진 `RemoteError`로 옵니다([오류 코드](#오류-코드)).
 
+```ts
+import { RemoteError } from "@cp949/rx-bridge-electron/renderer";
+
+try {
+  await api.device.rpc.connect();
+} catch (error) {
+  if (error instanceof RemoteError) console.error(error.code, error.message);
+}
+```
+
+코드 9개의 뜻과 재시도 여부는 [오류 코드](#오류-코드) 표에 있습니다.
+
 `DEADLINE_EXCEEDED`는 두 곳에서 옵니다. Renderer의 `timeoutMs`와 Main의 `resourceLimits.maxRpcDurationMs`입니다. 먼저 확정된 쪽이 결과입니다.
 
 ### State
@@ -207,47 +222,7 @@ api.relay.event.fault.subscribe({
 });
 ```
 
-### 오류 코드
-
-RPC와 구독의 실패는 `RemoteError`(`code`, `message`, 선택적 `details`)로 옵니다. 라이브러리가 만드는 코드는 아래 9개입니다. 재시도 열은 같은 요청을 다시 보낼 가치가 있는지입니다.
-
-| 코드                 | 뜻과 주요 원인                                                                                                                                                    | RPC | 구독     | 재시도                                            |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------- | ------------------------------------------------- |
-| `INVALID_ARGUMENT`   | 입력이 크기 한도나 입력 스키마를 어겼습니다. `timeoutMs`가 잘못됐습니다                                                                                           | O   | X        | 없음. 같은 입력은 같은 결과입니다                 |
-| `NOT_FOUND`          | 등록되지 않은 operation입니다                                                                                                                                     | O   | O        | 없음                                              |
-| `FORBIDDEN`          | `authorize`가 거부했거나, 허용되지 않은 창·연결이 해제된 창에서 보냈습니다                                                                                        | O   | O        | 없음. 권한 판정이 바뀌어야 합니다                 |
-| `CANCELLED`          | 결과 전에 끝났습니다. `signal` abort, `api.dispose()`, Main 세션 종료                                                                                             | O   | O        | 없음. 세션 종료는 같은 문서에서 복구되지 않습니다 |
-| `DEADLINE_EXCEEDED`  | `timeoutMs` 또는 Main `maxRpcDurationMs`를 넘었습니다                                                                                                             | O   | X        | 있음. 멱등 작업만, 지연을 두고                    |
-| `RESOURCE_EXHAUSTED` | 세션의 동시 RPC·구독 한도를 넘었습니다                                                                                                                            | O   | O        | 있음. 진행 중인 요청이 끝난 뒤                    |
-| `VERSION_MISMATCH`   | 요청의 프로토콜 버전이 다릅니다. 직접 만든 transport가 잘못된 버전을 보낼 때 옵니다. 배포 버전이 어긋나면 `createRendererApi`가 먼저 `INTERNAL`로 실패합니다      | O   | X        | 없음. 배포가 어긋났습니다                         |
-| `INTERNAL`           | Main 쪽 결함입니다. 선언하지 않은 handler 예외, 출력 검증 실패, `authorize` 예외·reject, source 오류. 전송 실패(값 규칙을 어긴 입력을 preload가 거부한 경우 포함) | O   | O        | Main 쪽 원인이면 없음                             |
-| `STREAM_OVERFLOW`    | Event buffer가 가득 찼습니다(overflow 정책 `"error"`). 대기 중인 값을 모두 전달한 뒤 옵니다                                                                       | X   | O(Event) | 다시 구독할 수 있지만 빠진 값은 복구되지 않습니다 |
-
-이 밖에 `options.errors`로 허용한 도메인 코드가 handler에서 그대로 옵니다([허용 에러 코드](#허용-에러-코드)). 코드별 메시지와 판정 순서는 [설계 08. Payload와 오류 모델](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/08-payload-and-errors.md)의 "오류 코드" 절에 있습니다.
-
-### 구독 종료 원인
-
-State·Event 구독이 어떻게 끝나는지 정리합니다. 끝난 구독은 스스로 다시 구독하지 않습니다.
-
-| 원인                                                                                                          | 구독자가 받는 것                                                                             |
-| ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| 구독자가 `unsubscribe()`                                                                                      | 없음                                                                                         |
-| Main source가 complete                                                                                        | `complete`                                                                                   |
-| `api.dispose()`                                                                                               | `complete`                                                                                   |
-| Main 세션 종료(`attach` 해제, `server.dispose()`, bind `dispose()`)                                           | `error`: `CANCELLED "Bridge session ended."`                                                 |
-| `attach` 해제, `server.dispose()`, bind `dispose()` 뒤의 새 구독                                              | 구독 확인 직후 `error`: `FORBIDDEN "Bridge sender is not authorized."`(RPC 거부와 같은 문구) |
-| `authorize` 거부                                                                                              | `error`: `FORBIDDEN`                                                                         |
-| 세션 구독 한도 초과                                                                                           | `error`: `RESOURCE_EXHAUSTED`                                                                |
-| Event buffer 초과(overflow 정책 `"error"`)                                                                    | `error`: `STREAM_OVERFLOW`                                                                   |
-| Main source error, 출력 검증 실패, `authorize` 예외·reject                                                    | `error`: `INTERNAL`. source 오류의 `code`는 전달되지 않습니다                                |
-| 창 reload·탐색, renderer process 종료, 창 파괴                                                                | 없음. 그 문서 자체가 사라집니다                                                              |
-| 같은 창에서 다른 연결 ID로 다시 연결(예: 한 문서에서 같은 namespace로 `exposeBridgeInMainWorld`를 두 번 호출) | 없음. 옛 API의 `RemoteState`는 마지막 값을 유지합니다                                        |
-
-- Main 세션 종료는 `authorize` 판정을 기다리던 구독에도 옵니다. 아직 전달하지 않은 값은 버립니다.
-- `RemoteState`는 구독이 끝나면 값이 있었으면 `stale`, 없었으면 `uninitialized`가 됩니다.
-- Main에서 source를 바꿔야 한다면 source를 끝내지 말고 [State source 교체](#state-source-교체)처럼 평탄화합니다.
-
-세션 종료 통지의 세부 규칙은 [설계 04. 문서 세션](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/04-document-session.md)과 [ADR 0020](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0020-stream-terminal-on-retire.md)에 있습니다.
+구독이 끝나는 경우와 받는 것은 [구독 종료 원인](#구독-종료-원인) 표에 있습니다.
 
 ### `api.dispose()`
 
@@ -884,6 +859,50 @@ server.dispose();
 - 같은 `webContentsId`로 새 loopback transport를 만들면 앞 transport의 구독은 `CANCELLED "Bridge session ended."`로 끝납니다.
 
 운영 코드에서는 쓰지 않습니다. Renderer는 고정 preload transport만 받아야 합니다([ADR 0001](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0001-fixed-preload-capability.md)). 전달 시점과 예외 처리의 세부는 [ADR 0017](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0017-loopback-test-transport.md)과 [설계 03. Transport와 연결 설정](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/03-transport-and-wiring.md)에 있습니다.
+
+## 레퍼런스
+
+### 오류 코드
+
+RPC와 구독의 실패는 `RemoteError`(`code`, `message`, 선택적 `details`)로 옵니다. 라이브러리가 만드는 코드는 아래 9개입니다. 재시도 열은 같은 요청을 다시 보낼 가치가 있는지입니다.
+
+| 코드                 | 뜻과 주요 원인                                                                                                                                                    | RPC | 구독     | 재시도                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------- | ------------------------------------------------- |
+| `INVALID_ARGUMENT`   | 입력이 크기 한도나 입력 스키마를 어겼습니다. `timeoutMs`가 잘못됐습니다                                                                                           | O   | X        | 없음. 같은 입력은 같은 결과입니다                 |
+| `NOT_FOUND`          | 등록되지 않은 operation입니다                                                                                                                                     | O   | O        | 없음                                              |
+| `FORBIDDEN`          | `authorize`가 거부했거나, 허용되지 않은 창·연결이 해제된 창에서 보냈습니다                                                                                        | O   | O        | 없음. 권한 판정이 바뀌어야 합니다                 |
+| `CANCELLED`          | 결과 전에 끝났습니다. `signal` abort, `api.dispose()`, Main 세션 종료                                                                                             | O   | O        | 없음. 세션 종료는 같은 문서에서 복구되지 않습니다 |
+| `DEADLINE_EXCEEDED`  | `timeoutMs` 또는 Main `maxRpcDurationMs`를 넘었습니다                                                                                                             | O   | X        | 있음. 멱등 작업만, 지연을 두고                    |
+| `RESOURCE_EXHAUSTED` | 세션의 동시 RPC·구독 한도를 넘었습니다                                                                                                                            | O   | O        | 있음. 진행 중인 요청이 끝난 뒤                    |
+| `VERSION_MISMATCH`   | 요청의 프로토콜 버전이 다릅니다. 직접 만든 transport가 잘못된 버전을 보낼 때 옵니다. 배포 버전이 어긋나면 `createRendererApi`가 먼저 `INTERNAL`로 실패합니다      | O   | X        | 없음. 배포가 어긋났습니다                         |
+| `INTERNAL`           | Main 쪽 결함입니다. 선언하지 않은 handler 예외, 출력 검증 실패, `authorize` 예외·reject, source 오류. 전송 실패(값 규칙을 어긴 입력을 preload가 거부한 경우 포함) | O   | O        | Main 쪽 원인이면 없음                             |
+| `STREAM_OVERFLOW`    | Event buffer가 가득 찼습니다(overflow 정책 `"error"`). 대기 중인 값을 모두 전달한 뒤 옵니다                                                                       | X   | O(Event) | 다시 구독할 수 있지만 빠진 값은 복구되지 않습니다 |
+
+이 밖에 `options.errors`로 허용한 도메인 코드가 handler에서 그대로 옵니다([허용 에러 코드](#허용-에러-코드)). 코드별 메시지와 판정 순서는 [설계 08. Payload와 오류 모델](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/08-payload-and-errors.md)의 "오류 코드" 절에 있습니다.
+
+### 구독 종료 원인
+
+State·Event 구독이 어떻게 끝나는지 정리합니다. 끝난 구독은 스스로 다시 구독하지 않습니다.
+
+| 원인                                                                                                          | 구독자가 받는 것                                                                             |
+| ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 구독자가 `unsubscribe()`                                                                                      | 없음                                                                                         |
+| Main source가 complete                                                                                        | `complete`                                                                                   |
+| `api.dispose()`                                                                                               | `complete`                                                                                   |
+| Main 세션 종료(`attach` 해제, `server.dispose()`, bind `dispose()`)                                           | `error`: `CANCELLED "Bridge session ended."`                                                 |
+| `attach` 해제, `server.dispose()`, bind `dispose()` 뒤의 새 구독                                              | 구독 확인 직후 `error`: `FORBIDDEN "Bridge sender is not authorized."`(RPC 거부와 같은 문구) |
+| `authorize` 거부                                                                                              | `error`: `FORBIDDEN`                                                                         |
+| 세션 구독 한도 초과                                                                                           | `error`: `RESOURCE_EXHAUSTED`                                                                |
+| Event buffer 초과(overflow 정책 `"error"`)                                                                    | `error`: `STREAM_OVERFLOW`                                                                   |
+| Main source error, 출력 검증 실패, `authorize` 예외·reject                                                    | `error`: `INTERNAL`. source 오류의 `code`는 전달되지 않습니다                                |
+| 창 reload·탐색, renderer process 종료, 창 파괴                                                                | 없음. 그 문서 자체가 사라집니다                                                              |
+| 같은 창에서 다른 연결 ID로 다시 연결(예: 한 문서에서 같은 namespace로 `exposeBridgeInMainWorld`를 두 번 호출) | 없음. 옛 API의 `RemoteState`는 마지막 값을 유지합니다                                        |
+
+- Main 세션 종료는 `authorize` 판정을 기다리던 구독에도 옵니다. 아직 전달하지 않은 값은 버립니다.
+- `RemoteState`는 구독이 끝나면 값이 있었으면 `stale`, 없었으면 `uninitialized`가 됩니다.
+- Main에서 source를 바꿔야 한다면 source를 끝내지 말고 [State source 교체](#state-source-교체)처럼 평탄화합니다.
+
+세션 종료 통지의 세부 규칙은 [설계 04. 문서 세션](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/04-document-session.md)과 [ADR 0020](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0020-stream-terminal-on-retire.md)에 있습니다.
 
 ## 범위 밖
 
