@@ -215,14 +215,14 @@ export function MainMonitorApp({ api }: Props) {
   const [terminal, setTerminal] = useState<readonly SerialLine[]>([]);
   const [errors, setErrors] = useState<readonly string[]>([]);
 
-  // 진행 중인 RPC의 취소 컨트롤러. "Cancel Pending"과 언마운트가 한꺼번에 취소한다.
+  // 취소할 수 있는 RPC(connect)의 컨트롤러. "Cancel Pending"과 언마운트가 한꺼번에 취소한다.
   const pending = useRef(new Set<AbortController>());
 
   // 오류 로그에 한 줄 추가한다. 최근 20개만 남긴다.
   const report = (error: unknown) =>
     setErrors((current) => [...current.slice(-19), errorText(error)]);
 
-  // data·error event를 구독한다. `api`가 바뀌거나 언마운트되면 구독과 진행 중 RPC를 정리한다.
+  // data·error event를 구독한다. `api`가 바뀌거나 언마운트되면 구독과 진행 중인 connect를 정리한다.
   useEffect(() => {
     // 스트림이 오류로 끝났을 때 어느 스트림인지 함께 로그에 남긴다.
     const reportStream = (name: string) => (error: unknown) =>
@@ -250,8 +250,14 @@ export function MainMonitorApp({ api }: Props) {
     };
   }, [api]);
 
-  // RPC 하나를 실행한다. 취소 컨트롤러를 등록해 두고, 취소로 끝난 경우를 제외한 오류만 로그에 남긴다.
-  const invoke = async (call: (signal: AbortSignal) => Promise<unknown>) => {
+  // 즉시 끝나는 RPC. `signal` 없이 호출하고, 실패하면 오류 로그에 남긴다.
+  const run = (call: () => Promise<unknown>) => call().catch(report);
+
+  // 오래 걸려 "Cancel Pending"으로 끊을 수 있는 RPC(connect). 취소 컨트롤러를 등록해 두고,
+  // 취소로 끝난 경우를 제외한 오류만 로그에 남긴다.
+  const invokeCancelable = async (
+    call: (signal: AbortSignal) => Promise<unknown>,
+  ) => {
     const controller = new AbortController();
     pending.current.add(controller);
     try {
@@ -276,38 +282,24 @@ export function MainMonitorApp({ api }: Props) {
         <div className="button-row">
           <button
             onClick={() =>
-              void invoke((signal) =>
+              void invokeCancelable((signal) =>
                 api.device.rpc.connect(undefined, { signal }),
               )
             }
           >
             Connect
           </button>
-          <button
-            onClick={() =>
-              void invoke((signal) =>
-                api.device.rpc.disconnect(undefined, { signal }),
-              )
-            }
-          >
+          <button onClick={() => void run(() => api.device.rpc.disconnect())}>
             Disconnect
           </button>
           <button
             onClick={() =>
-              void invoke((signal) =>
-                api.device.rpc.simulateCableDisconnect(undefined, { signal }),
-              )
+              void run(() => api.device.rpc.simulateCableDisconnect())
             }
           >
             Simulate Cable Disconnect
           </button>
-          <button
-            onClick={() =>
-              void invoke((signal) =>
-                api.device.rpc.triggerError(undefined, { signal }),
-              )
-            }
-          >
+          <button onClick={() => void run(() => api.device.rpc.triggerError())}>
             Trigger Error
           </button>
           <button
@@ -328,11 +320,7 @@ export function MainMonitorApp({ api }: Props) {
             />
           </label>
           <button
-            onClick={() =>
-              void invoke((signal) =>
-                api.device.rpc.send({ command }, { signal }),
-              )
-            }
+            onClick={() => void run(() => api.device.rpc.send({ command }))}
           >
             Send
           </button>
@@ -349,11 +337,10 @@ export function MainMonitorApp({ api }: Props) {
                   ({ value }) => String(value) === event.target.value,
                 );
                 if (selected === undefined) return;
-                void invoke((signal) =>
-                  api.device.rpc.setRate(
-                    { messagesPerSecond: selected.value },
-                    { signal },
-                  ),
+                void run(() =>
+                  api.device.rpc.setRate({
+                    messagesPerSecond: selected.value,
+                  }),
                 );
               }}
             >
@@ -375,11 +362,10 @@ export function MainMonitorApp({ api }: Props) {
                   ({ value }) => String(value) === event.target.value,
                 );
                 if (selected === undefined) return;
-                void invoke((signal) =>
-                  api.device.rpc.setSourceSampling(
-                    { milliseconds: selected.value },
-                    { signal },
-                  ),
+                void run(() =>
+                  api.device.rpc.setSourceSampling({
+                    milliseconds: selected.value,
+                  }),
                 );
               }}
             >

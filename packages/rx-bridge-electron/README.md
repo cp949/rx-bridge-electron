@@ -312,25 +312,39 @@ function FaultView() {
 }
 ```
 
-RPC는 호출마다 `AbortController`를 만들고 unmount 때 진행 중인 호출을 모두 abort하세요. `signal`을 넘기지 않으면 화면을 떠나도 응답이나 `timeoutMs`까지 Main의 동시 RPC 한도 한 칸을 차지합니다. handler가 `signal`을 무시하면 handler가 끝날 때까지 차지합니다.
+RPC는 대부분 `signal` 없이 호출해도 됩니다. 비용은 응답이나 `timeoutMs`(기본 30초)가 올 때까지 세션의 동시 RPC 한도(`maxConcurrentRpc`, 기본 64) 한 칸입니다. `timeoutMs`가 지나면 Renderer가 Main에 취소를 보냅니다. handler가 `signal`을 무시하면 handler가 끝날 때까지 그 칸을 차지합니다.
+
+`signal`은 오래 걸리거나 화면을 떠날 때 끊어야 하는 RPC에만 넘깁니다. 이 경우 `AbortController`를 만들어 unmount 때 abort합니다.
 
 ```tsx
-const controllers = useRef(new Set<AbortController>());
-useEffect(() => () => controllers.current.forEach((c) => c.abort()), []);
+function ConnectButton() {
+  const controller = useRef<AbortController>();
+  useEffect(() => () => controller.current?.abort(), []);
 
-const invoke = async (call: (signal: AbortSignal) => Promise<unknown>) => {
-  const controller = new AbortController();
-  controllers.current.add(controller);
+  const connect = async () => {
+    const current = new AbortController();
+    controller.current = current;
+    try {
+      await api.device.rpc.connect(undefined, { signal: current.signal });
+    } catch (error) {
+      if (!current.signal.aborted) setOperationError(errorText(error));
+    }
+  };
+
+  // <button onClick={() => void connect()}>
+}
+```
+
+즉시 끝나는 RPC는 `try`/`catch`만 둡니다.
+
+```tsx
+const turnOn = async () => {
   try {
-    await call(controller.signal);
+    await api.relay.rpc.turnOn();
   } catch (error) {
-    if (!controller.signal.aborted) setOperationError(errorText(error));
-  } finally {
-    controllers.current.delete(controller);
+    setOperationError(errorText(error));
   }
 };
-
-// <button onClick={() => void invoke((signal) => api.relay.rpc.turnOn(undefined, { signal }))}>
 ```
 
 ### TanStack Query
@@ -392,7 +406,7 @@ export function useSaveNote() {
 }
 ```
 
-- **`signal` 전달.** TanStack이 query를 취소하면(`cancelQueries`, 결과를 기다리는 observer 없이 unmount 등) RPC가 `RemoteError("CANCELLED")`로 끝나고 Main handler의 `context.signal`도 abort됩니다. query는 error가 되지 않고 이전 상태로 돌아갑니다.
+- **`signal` 전달.** `queryFn`은 TanStack이 `signal`을 이미 주므로 그대로 넘깁니다(앞 절의 "오래 걸리는 RPC에만" 기준은 직접 호출에 적용됩니다). TanStack이 query를 취소하면(`cancelQueries`, 결과를 기다리는 observer 없이 unmount 등) RPC가 `RemoteError("CANCELLED")`로 끝나고 Main handler의 `context.signal`도 abort됩니다. query는 error가 되지 않고 이전 상태로 돌아갑니다.
 - **`queryKey`.** 입력값을 key에 넣습니다. TanStack의 기본 key hash는 `JSON.stringify`라 일반 객체·배열·문자열·유한한 수에는 그대로 쓸 수 있습니다. 입력에 `bigint`(throw)나 `NaN`·`Infinity`(`null`로 합쳐짐)가 있으면 `queryKeyHashFn`을 따로 둡니다.
 - **retry 판정.** TanStack query의 기본값은 어떤 오류든 3회 재시도입니다. [오류 코드](#오류-코드) 표에서 재시도 가치가 있는 코드는 `RESOURCE_EXHAUSTED`와 `DEADLINE_EXCEEDED`뿐입니다. 도메인 코드, `api.dispose()` 뒤의 `CANCELLED`, `RemoteError`가 아닌 오류도 재시도하지 않습니다.
 - **재시도 간격.** `timeoutMs`가 지나도 Main의 동시 RPC 한도 칸은 handler가 끝날 때 비워집니다([ADR 0015](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0015-rpc-request-lifecycle.md)). `signal`을 무시하는 handler 뒤로 곧바로 재시도하면 `DEADLINE_EXCEEDED`가 `RESOURCE_EXHAUSTED`로 바뀔 수 있으므로 `retryDelay`를 0으로 두지 않습니다(기본값은 지수 backoff).

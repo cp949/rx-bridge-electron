@@ -1,6 +1,6 @@
 // 가상 릴레이 상태 표시와 제어 패널. `readOnly`이면 제어 버튼 대신
 // 권한 거부를 확인하는 버튼 하나만 보여 준다.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { AppBridge } from "../bridge/contract.js";
 import type { RelayStatus } from "../bridge/relay-contract.js";
 import {
@@ -56,33 +56,22 @@ export function RelayPanel({ api, readOnly = false }: Props) {
   const [faultStreamError, setFaultStreamError] = useState("");
   const [operationError, setOperationError] = useState("");
 
-  // 진행 중인 RPC의 취소 컨트롤러. 언마운트할 때 한꺼번에 취소한다.
-  const pending = useRef(new Set<AbortController>());
-
-  // fault event를 구독한다. `api`가 바뀌거나 언마운트되면 구독과 진행 중 RPC를 정리한다.
+  // fault event를 구독한다. `api`가 바뀌거나 언마운트되면 구독을 해제한다.
   useEffect(() => {
     const subscription = api.relay.event.fault.subscribe({
       next: (value) => setFault(`${value.code}: ${value.message}`),
       error: (error: unknown) => setFaultStreamError(errorText(error)),
     });
-    const controllers = pending.current;
-    return () => {
-      subscription.unsubscribe();
-      controllers.forEach((controller) => controller.abort());
-    };
+    return () => subscription.unsubscribe();
   }, [api]);
 
-  // RPC 하나를 실행한다. 취소 컨트롤러를 등록해 두고, 취소로 끝난 경우를 제외한 오류만 표시한다.
-  const invoke = async (call: (signal: AbortSignal) => Promise<unknown>) => {
-    const controller = new AbortController();
-    pending.current.add(controller);
+  // 릴레이 RPC는 즉시 끝나므로 `signal` 없이 호출하고, 실패하면 오류 문구만 표시한다.
+  const run = async (call: () => Promise<unknown>) => {
+    setOperationError("");
     try {
-      setOperationError("");
-      await call(controller.signal);
+      await call();
     } catch (error) {
-      if (!controller.signal.aborted) setOperationError(errorText(error));
-    } finally {
-      pending.current.delete(controller);
+      setOperationError(errorText(error));
     }
   };
 
@@ -93,51 +82,21 @@ export function RelayPanel({ api, readOnly = false }: Props) {
       {snapshot.status === "stale" && <p>Relay subscription stale</p>}
       {/* monitor 창은 RPC가 거부되는지 확인하는 버튼만 둔다. */}
       {readOnly ? (
-        <button
-          onClick={() =>
-            void invoke((signal) =>
-              api.relay.rpc.turnOff(undefined, { signal }),
-            )
-          }
-        >
+        <button onClick={() => void run(() => api.relay.rpc.turnOff())}>
           Try Relay Off
         </button>
       ) : (
         <div className="button-row">
-          <button
-            onClick={() =>
-              void invoke((signal) =>
-                api.relay.rpc.turnOn(undefined, { signal }),
-              )
-            }
-          >
+          <button onClick={() => void run(() => api.relay.rpc.turnOn())}>
             Relay On
           </button>
-          <button
-            onClick={() =>
-              void invoke((signal) =>
-                api.relay.rpc.turnOff(undefined, { signal }),
-              )
-            }
-          >
+          <button onClick={() => void run(() => api.relay.rpc.turnOff())}>
             Relay Off
           </button>
-          <button
-            onClick={() =>
-              void invoke((signal) =>
-                api.relay.rpc.simulateFault(undefined, { signal }),
-              )
-            }
-          >
+          <button onClick={() => void run(() => api.relay.rpc.simulateFault())}>
             Simulate Relay Fault
           </button>
-          <button
-            onClick={() =>
-              void invoke((signal) =>
-                api.relay.rpc.reset(undefined, { signal }),
-              )
-            }
-          >
+          <button onClick={() => void run(() => api.relay.rpc.reset())}>
             Reset Relay
           </button>
         </div>
