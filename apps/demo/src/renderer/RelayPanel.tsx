@@ -5,6 +5,7 @@ import type { AppBridge } from "../bridge/contract.js";
 import type { RelayStatus } from "../bridge/relay-contract.js";
 import {
   RemoteError,
+  snapshotValue,
   type RendererApi,
 } from "@cp949/rx-bridge-electron/renderer";
 import { useRemoteState } from "./use-remote-state.js";
@@ -48,10 +49,7 @@ export function RelayPanel({ api, readOnly = false }: Props) {
   const snapshot = useRemoteState(api.relay.state.status);
 
   // 값이 있는 스냅샷(current, stale)에서만 상태를 꺼낸다.
-  const status =
-    snapshot.status === "current" || snapshot.status === "stale"
-      ? snapshot.value
-      : undefined;
+  const status = snapshotValue(snapshot);
   const [fault, setFault] = useState("");
   const [faultStreamError, setFaultStreamError] = useState("");
   const [operationError, setOperationError] = useState("");

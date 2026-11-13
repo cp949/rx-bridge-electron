@@ -12,6 +12,7 @@ import type {
 import {
   RemoteError,
   type RemoteStateSnapshot,
+  snapshotValue,
   type RendererApi,
 } from "@cp949/rx-bridge-electron/renderer";
 import { appendTerminalLine } from "./terminal.js";
@@ -24,18 +25,6 @@ interface Props {
   readonly api: RendererApi<AppBridge>;
 }
 
-/**
- * State 스냅샷에서 값을 꺼낸다. 값은 `current`와 `stale`일 때만 있다.
- *
- * @param snapshot `useRemoteState`가 돌려준 스냅샷
- * @returns 값이 있으면 그 값, 아직 없으면 `undefined`
- */
-function valueOf<T>(snapshot: RemoteStateSnapshot<T>): T | undefined {
-  return snapshot.status === "current" || snapshot.status === "stale"
-    ? snapshot.value
-    : undefined;
-}
-
 /** `라벨: 값` 한 줄을 그린다. 값이 없으면 구독 상태 이름을, stale이면 `(stale)`을 덧붙인다. */
 function SnapshotLabel<T>({
   label,
@@ -46,7 +35,7 @@ function SnapshotLabel<T>({
   snapshot: RemoteStateSnapshot<T>;
   render: (value: T) => string;
 }) {
-  const value = valueOf(snapshot);
+  const value = snapshotValue(snapshot);
   return (
     <p>
       {label}:{" "}
@@ -142,7 +131,7 @@ function ConnectionReadout({
 }: {
   snapshot: RemoteStateSnapshot<ConnectionState>;
 }) {
-  const connection = valueOf(snapshot);
+  const connection = snapshotValue(snapshot);
   return (
     <section aria-label="device connection" className="card">
       <p className="eyebrow">Virtual serial device · VDM-01</p>
@@ -169,7 +158,7 @@ function MetricsReadout({
   snapshot: RemoteStateSnapshot<DeviceMetrics>;
   renderedCount: number;
 }) {
-  const metrics = valueOf(snapshot);
+  const metrics = snapshotValue(snapshot);
   return (
     <section aria-label="measured rates" className="card">
       <h2>Measured rates</h2>

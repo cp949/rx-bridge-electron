@@ -181,6 +181,17 @@ const snapshot = api.device.state.connection.snapshot;
 if (snapshot.status === "current") console.log(snapshot.value.connected);
 ```
 
+`snapshotValue(snapshot)`은 `current`·`stale`이면 `value`를, 아니면 `undefined`를 돌려줍니다. 상태 판별을 반복하지 않아도 됩니다.
+
+```ts
+import { snapshotValue } from "@cp949/rx-bridge-electron/renderer";
+
+const connection = snapshotValue(api.device.state.connection.snapshot);
+console.log(connection?.connected); // 값이 아직 없으면 undefined
+```
+
+State 타입에 `undefined`가 들어 있으면 반환된 `undefined`가 "값 없음"인지 "값이 `undefined`"인지 알 수 없습니다. 이때는 `snapshot.status`를 직접 봅니다. `null`은 값이 있는 경우입니다. 없음을 검사할 때 `??`가 아니라 `=== undefined`를 씁니다.
+
 화면 프레임워크에 연결할 때는 [프레임워크 연동](#프레임워크-연동)의 `snapshotStore`를 씁니다.
 
 ### Event
@@ -275,7 +286,7 @@ export function useRemoteState<T>(
 }
 ```
 
-세 번째 인자 `getServerSnapshot`은 생략합니다. Electron renderer에는 SSR이 없습니다.
+세 번째 인자 `getServerSnapshot`은 생략합니다. Electron renderer에는 SSR이 없습니다. 값만 필요하면 `snapshotValue(useRemoteState(state))`로 꺼냅니다([State](#state)).
 
 - store의 listener들은 `state` 구독 하나를 공유합니다. 마지막 listener가 나가면 구독을 해제합니다.
 - 원격 `complete`·`error` 뒤에는 `stale`·`uninitialized`에서 멈추고 다시 구독하지 않습니다. 다시 구독하려면 컴포넌트를 remount하세요. 남아 있던 listener도 새 값을 받습니다.
