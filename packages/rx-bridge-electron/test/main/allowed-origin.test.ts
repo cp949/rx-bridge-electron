@@ -25,6 +25,13 @@ describe("allowedOriginOf", () => {
     ["app://./index.html", "app://."],
     ["app://trusted/index.html", "app://trusted"],
     ["loopback://test", "loopback://test"],
+    ["https://example.com:443/x", "https://example.com"],
+    ["http://example.com:80/", "http://example.com"],
+    ["https://example.com:8443/", "https://example.com:8443"],
+    ["http://LOCALHOST:5173/", "http://localhost:5173"],
+    ["http://[::1]:5173/", "http://[::1]:5173"],
+    ["app://host:8080/i.html", "app://host:8080"],
+    ["app://HOST/x", "app://HOST"],
   ])("%s는 %s가 된다", (url, expected) => {
     expect(allowedOriginOf(url)).toBe(expected);
   });
@@ -51,32 +58,42 @@ describe("allowedOriginOf와 adapter의 origin 판정", () => {
       namespace: "test",
       allowedOrigins,
     });
-    const contents = new FakeWebContents(1, 10, url);
-    bridge.attach(contents as unknown as WebContents, "main");
-    const response = await ipcMain.handlers.get(
-      ELECTRON_BRIDGE_CHANNELS("test").handshake,
-    )!(
-      { sender: contents, senderFrame: contents.mainFrame },
-      { protocolVersion: 1, clientId: "client-1" },
-    );
-    bridge.dispose();
-    return response as { readonly type?: string };
+    try {
+      const contents = new FakeWebContents(1, 10, url);
+      bridge.attach(contents as unknown as WebContents, "main");
+      const response = await ipcMain.handlers.get(
+        ELECTRON_BRIDGE_CHANNELS("test").handshake,
+      )!(
+        { sender: contents, senderFrame: contents.mainFrame },
+        { protocolVersion: 1, clientId: "client-1" },
+      );
+      return response as {
+        readonly type?: string;
+        readonly manifest?: unknown;
+      };
+    } finally {
+      bridge.dispose();
+    }
   }
 
+  // 허용 목록을 helper가 아니라 README에 적은 리터럴로 건다. helper와 adapter가
+  // 함께 바뀌어도 README의 형식이 어긋나면 이 테스트가 깨진다.
   test.each([
-    "file:///app/out/index.html",
-    "http://localhost:5173/",
-    "app://./index.html",
-  ])("%s에서 온 요청은 allowedOriginOf로 만든 값을 허용한다", async (url) => {
-    const response = await handshakeFrom(url, [allowedOriginOf(url)]);
+    ["file:///app/out/index.html", "file://"],
+    ["http://localhost:5173/", "http://localhost:5173"],
+    ["app://./index.html", "app://."],
+  ])("%s에서 온 요청은 리터럴 %s로 허용된다", async (url, literal) => {
+    const response = await handshakeFrom(url, [literal]);
 
-    expect(response.type).not.toBe("error");
+    expect(response).toHaveProperty("manifest");
+    expect(response.type).toBeUndefined();
   });
 
-  test("끝에 /가 붙은 origin은 일치하지 않아 거부된다", async () => {
-    const response = await handshakeFrom("http://localhost:5173/", [
-      "http://localhost:5173/",
-    ]);
+  test.each([
+    ["https://example.com/", "https://example.com:443"],
+    ["http://localhost:5173/", "http://localhost:5173/"],
+  ])("%s에서 온 요청은 %s로는 거부된다", async (url, literal) => {
+    const response = await handshakeFrom(url, [literal]);
 
     expect(response.type).toBe("error");
   });

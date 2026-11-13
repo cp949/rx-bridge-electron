@@ -17,7 +17,8 @@ export type DomainError = Error & {
  *
  * @param code `options.errors`에 선언한 도메인 에러 코드
  * @param message 사람이 읽는 설명. 문자열이어야 한다
- * @param details 선택 부가 정보. 값 규칙을 만족하는 값이어야 한다
+ * @param details 선택 부가 정보. 값 규칙을 만족하는 값이어야 한다. `null`은 값이라 그대로
+ * 전달되고, `undefined`는 생략과 같아 `details` 속성을 만들지 않는다.
  * @returns `code`와 선택적 `details`를 가진 `Error`
  */
 export function bridgeError(

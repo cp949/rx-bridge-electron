@@ -18,6 +18,19 @@ describe("bridgeError 값", () => {
     expect("details" in error).toBe(false);
   });
 
+  test("details에 undefined를 명시해도 details 속성을 만들지 않는다", () => {
+    const error = bridgeError("BUSY", "Busy", undefined);
+
+    expect("details" in error).toBe(false);
+  });
+
+  test("details에 null을 주면 null 그대로 싣는다", () => {
+    const error = bridgeError("BUSY", "Busy", null);
+
+    expect("details" in error).toBe(true);
+    expect(error.details).toBeNull();
+  });
+
   test("details를 검사하지 않고 그대로 싣는다", () => {
     const details = { retryAfterMs: 500 };
 
@@ -32,6 +45,7 @@ type AppBridge = {
       undeclared(): void;
       withDetails(): void;
       badDetails(): void;
+      nullDetails(): void;
     };
   };
 };
@@ -43,6 +57,7 @@ const errors = {
       undeclared: ["DEVICE_TIMEOUT"],
       withDetails: ["BUSY"],
       badDetails: ["BUSY"],
+      nullDetails: ["BUSY"],
     },
   },
 } satisfies ErrorsFor<AppBridge>;
@@ -58,6 +73,9 @@ const impl: BridgeImpl<AppBridge> = {
       },
       withDetails: () => {
         throw bridgeError("BUSY", "Busy", { retryAfterMs: 500 });
+      },
+      nullDetails: () => {
+        throw bridgeError("BUSY", "Busy", null);
       },
       badDetails: () => {
         // 함수는 값 규칙을 어기므로 serializer가 INTERNAL로 바꾼다.
@@ -97,6 +115,14 @@ describe("bridgeError와 options.errors", () => {
 
     expect(failure.code).toBe("BUSY");
     expect(failure.details).toEqual({ retryAfterMs: 500 });
+  });
+
+  test("details가 null이어도 null 그대로 도착한다", async () => {
+    const failure = await failureOf("nullDetails");
+
+    expect(failure.code).toBe("BUSY");
+    expect(failure.details).toBeNull();
+    expect("details" in failure).toBe(true);
   });
 
   test("그 RPC에 선언하지 않은 코드는 INTERNAL로 바뀐다", async () => {
