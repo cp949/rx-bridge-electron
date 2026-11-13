@@ -117,6 +117,8 @@ api.device.state.connection.subscribe({
 });
 ```
 
+`allowedOrigins`에는 Renderer를 로드하는 URL의 origin을 넣습니다. 형식과 연결 실패 진단은 [보안 설정](#보안-설정)에 있습니다.
+
 `impl`이 계약과 어긋나면(operation 누락, handler·source 형태 오류, 객체 리터럴의 초과 operation) 컴파일에 실패합니다. 자세한 규칙은 [Main 구현](#main-구현)에 있습니다.
 
 ## Renderer에서 쓰기
@@ -576,6 +578,40 @@ Main·preload·Renderer를 Electron IPC로 잇는 연결 설정입니다. [시�
 - `allowedOrigins`는 생략할 수 없습니다. origin 검증이 보안 경계이기 때문입니다.
 - Main을 종료하기 전에 `bridge.dispose()`를 호출합니다.
 - `dispose()` 뒤의 서버와 bind는 다시 쓸 수 없습니다. 다시 연결하려면 `createBridgeServer`와 `bindElectronBridge`를 새로 만듭니다. 같은 namespace로 새로 만든 bind는 dispose된 bind의 IPC 연결을 넘겨받습니다. dispose되지 않은 bind가 있는 채 같은 namespace로 다시 만들면 오류가 납니다.
+
+`allowedOrigins`는 요청을 보낸 frame의 origin과 문자열 완전 일치로 비교합니다. Renderer를 로드하는 방식에 따라 항목이 다릅니다.
+
+| 로드 방식       | 로드하는 URL 예                         | `allowedOrigins` 항목     |
+| --------------- | --------------------------------------- | ------------------------- |
+| file            | `file:///app/out/renderer/index.html`   | `"file://"`               |
+| dev server      | `http://localhost:5173/`                | `"http://localhost:5173"` |
+| custom 프로토콜 | `app://./index.html`(`app://`으로 등록) | `"app://."`               |
+
+- 경로, query, hash, 끝의 `/`를 붙이지 않습니다. `"http://localhost:5173/"`는 일치하지 않습니다.
+- dev server는 포트까지 포함합니다. `localhost`와 `127.0.0.1`은 다른 origin입니다. custom 프로토콜은 `프로토콜//호스트`이고 호스트는 로드하는 URL의 호스트(위 예는 `.`)와 같아야 합니다.
+- `"file://"`은 모든 `file:` 문서를 허용합니다. 로컬 파일 전체를 신뢰할 수 없다면 custom 프로토콜을 씁니다.
+- URL에서 항목을 만들려면 `allowedOriginOf(url)`을 씁니다. bridge가 요청 frame의 URL에 쓰는 함수와 같습니다.
+
+```ts
+import { allowedOriginOf } from "@cp949/rx-bridge-electron/main";
+
+const bridge = bindElectronBridge({
+  server,
+  allowedOrigins: [allowedOriginOf(rendererUrl)], // 예: "http://localhost:5173"
+});
+```
+
+연결이 `INTERNAL`로 실패하면 먼저 origin 불일치를 확인합니다. Renderer는 거부 사유를 받지 못합니다. Main은 `diagnostics` sink가 없으면 아무것도 출력하지 않습니다. sink를 붙여 `rejected` 이벤트의 `reason`을 봅니다.
+
+```ts
+const server = createBridgeServer(impl, {
+  diagnostics: {
+    record: (event) => event.type === "rejected" && console.warn(event.reason),
+  },
+});
+```
+
+`origin-not-allowed`면 `allowedOrigins`가 틀렸습니다. 같은 증상이 `sender-unauthorized`(`attach`하지 않았거나 `dispose`된 창)와 `frame-not-main`(subframe)에서도 납니다. 진단 이벤트는 [Main 진단](#main-진단)에 있습니다.
 
 창은 다음 설정으로 만드세요: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, 고정 preload, 탐색과 창 생성 제한, 명시적 신뢰 origin 목록. Renderer 코드는 preload가 노출한 동결 transport만 받고 `ipcRenderer`나 채널 이름에 접근하지 못합니다([ADR 0001](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0001-fixed-preload-capability.md)).
 

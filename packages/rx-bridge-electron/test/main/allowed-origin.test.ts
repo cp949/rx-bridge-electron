@@ -1,14 +1,20 @@
 // `allowedOriginOf`가 만드는 문자열과 adapter가 요청 frame에서 읽는 origin이
 // 같은지 검증한다. README "allowedOrigins" 형식 표의 근거다.
 import type { IpcMain, WebContents } from "electron";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   allowedOriginOf,
   bindElectronBridge,
   createBridgeServer,
   ELECTRON_BRIDGE_CHANNELS,
+  type BridgeDiagnostic,
 } from "../../src/main/index.js";
+import {
+  createRendererApi,
+  RemoteError,
+  type BridgeTransport,
+} from "../../src/renderer/index.js";
 import { FakeIpcMain, FakeWebContents } from "./fake-ipc.js";
 
 describe("allowedOriginOf", () => {
@@ -73,5 +79,46 @@ describe("allowedOriginOf와 adapter의 origin 판정", () => {
     ]);
 
     expect(response.type).toBe("error");
+  });
+});
+
+describe("allowedOrigins 불일치 증상", () => {
+  test("Renderer는 INTERNAL만 받고 Main은 diagnostics sink에 origin-not-allowed를 남긴다", async () => {
+    const ipcMain = new FakeIpcMain();
+    const diagnostics = {
+      record: vi.fn<(event: BridgeDiagnostic) => void>(),
+    };
+    const server = createBridgeServer({}, { diagnostics });
+    const bridge = bindElectronBridge({
+      ipcMain: ipcMain as unknown as IpcMain,
+      server,
+      namespace: "test",
+      allowedOrigins: ["http://localhost:3000"],
+    });
+    const contents = new FakeWebContents(1, 10, "http://localhost:5173/");
+    bridge.attach(contents as unknown as WebContents, "main");
+    const handshake = ipcMain.handlers.get(
+      ELECTRON_BRIDGE_CHANNELS("test").handshake,
+    )!;
+    // preload가 하는 일을 대신한다. Renderer의 connect()는 이 handshake 응답을 받는다.
+    const transport = {
+      connect: () =>
+        handshake(
+          { sender: contents, senderFrame: contents.mainFrame },
+          { protocolVersion: 1, clientId: "client-1" },
+        ),
+    } as unknown as BridgeTransport;
+
+    const failure = await createRendererApi({ transport }).catch(
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(RemoteError);
+    expect((failure as RemoteError).code).toBe("INTERNAL");
+    expect(diagnostics.record).toHaveBeenCalledWith({
+      type: "rejected",
+      reason: "origin-not-allowed",
+    });
+    bridge.dispose();
   });
 });
