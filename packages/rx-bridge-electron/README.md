@@ -420,11 +420,13 @@ export function useSaveNote() {
 
 `impl: BridgeImpl<AppBridge>`는 계약의 모든 도메인·operation에 대응하는 handler와 source를 가진 일반 객체입니다.
 
-| 카테고리 | `impl` 값                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------ |
-| `rpc`    | `(input, context: BridgeContext) => O \| Promise<O>`                                             |
-| `state`  | `currentValueSource(source)`. `source`는 `getValue()`를 가진 `Observable`(예: `BehaviorSubject`) |
-| `event`  | `Observable<T>`, `broadcastEvent(...)`, `scopedEvent(...)`                                       |
+| 카테고리 | `impl` 값                                                                                                      |
+| -------- | -------------------------------------------------------------------------------------------------------------- |
+| `rpc`    | `(input, context: BridgeContext) => O \| Promise<O>`                                                           |
+| `state`  | `getValue()`를 가진 `Observable`(예: `BehaviorSubject`). 그대로 쓰거나 `currentValueSource(source)`로 감쌉니다 |
+| `event`  | `Observable<T>`, `broadcastEvent(...)`, `scopedEvent(...)`                                                     |
+
+`currentValueSource`는 구독할 때마다 `getValue()`를 먼저 내보내고, 이어지는 첫 방출이 같은 값이면 건너뜁니다. `BehaviorSubject`는 구독 시 현재값을 스스로 내므로 감싸지 않아도 됩니다. `getValue()`만 있고 구독 시 현재값을 내지 않는 source에는 감싸야 합니다. 감싸지 않으면 첫 변경 전까지 구독자가 값을 받지 못합니다.
 
 계약과 어긋나면(누락, 초과, handler·source 형태 오류) 컴파일에 실패합니다. 초과 operation 검사는 TypeScript의 excess property check라 객체 리터럴에만 적용됩니다. 다른 변수를 거쳐 넘긴 객체의 초과 operation은 타입 검사를 통과하고 Renderer에 노출됩니다(Renderer 타입에는 없습니다). 근거는 [ADR 0012](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0012-lightweight-type-contract.md)에 있습니다.
 
