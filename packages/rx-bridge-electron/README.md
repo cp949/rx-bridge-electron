@@ -306,10 +306,11 @@ RPC는 대부분 `signal` 없이 호출해도 됩니다. 비용은 응답이나 
 
 ```tsx
 function ConnectButton() {
-  const controller = useRef<AbortController>();
+  const controller = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => controller.current?.abort(), []);
 
   const connect = async () => {
+    controller.current?.abort(); // 이전 연결 요청이 남아 있으면 끊고 새로 시작합니다.
     const current = new AbortController();
     controller.current = current;
     try {
@@ -503,6 +504,7 @@ const server = createBridgeServer(impl, { errors });
 
 - Renderer는 `RemoteError`의 `code`·`message`·`details`로 받습니다.
 - `options.errors`에 그 RPC의 코드를 선언하지 않으면 Renderer는 `INTERNAL`을 받습니다. 목록은 operation별입니다. 다른 RPC에 선언한 코드는 소용없습니다.
+- `details`는 값 규칙을 만족하는 값입니다. `null`도 값이라 `RemoteError.details`로 그대로 옵니다. `undefined`는 생략과 같아 `details`가 없습니다.
 - `message`나 `details`가 [값 규칙과 크기 한도](#값-규칙과-크기-한도)를 어겨도 `INTERNAL`입니다. `bridgeError`는 `details`를 검사하지 않고, 전송 직전에 Main이 검사합니다.
 - `bridgeError` 없이 `code`와 `message`(선택적으로 `details`)를 가진 값을 던져도 같게 동작합니다. 형태가 어긋나면 `INTERNAL`입니다.
 
@@ -581,9 +583,10 @@ Main·preload·Renderer를 Electron IPC로 잇는 연결 설정입니다. [시�
 | custom 프로토콜 | `app://./index.html`(`app://`으로 등록) | `"app://."`               |
 
 - 경로, query, hash, 끝의 `/`를 붙이지 않습니다. `"http://localhost:5173/"`는 일치하지 않습니다.
+- `http`·`https`의 default 포트(80·443)는 쓰지 않고, 호스트는 소문자로 씁니다. `"https://example.com:443"`은 일치하지 않고 `"https://example.com"`이 일치합니다. custom 프로토콜의 호스트는 대소문자를 그대로 둡니다(`app://HOST/`는 `"app://HOST"`).
 - dev server는 포트까지 포함합니다. `localhost`와 `127.0.0.1`은 다른 origin입니다. custom 프로토콜은 `프로토콜//호스트`이고 호스트는 로드하는 URL의 호스트(위 예는 `.`)와 같아야 합니다.
 - `"file://"`은 모든 `file:` 문서를 허용합니다. 로컬 파일 전체를 신뢰할 수 없다면 custom 프로토콜을 씁니다.
-- URL에서 항목을 만들려면 `allowedOriginOf(url)`을 씁니다. bridge가 요청 frame의 URL에 쓰는 함수와 같습니다.
+- URL에서 항목을 만들려면 `allowedOriginOf(url)`을 씁니다. bridge가 요청 frame의 URL에 쓰는 함수와 같습니다. 이 함수는 정규화일 뿐 신뢰 판정이 아닙니다. 앱이 직접 정한 URL(자기 dev server 주소, 자기 프로토콜)에만 쓰고, 요청 frame URL 같은 외부 값으로 `allowedOrigins`를 만들지 마세요.
 
 ```ts
 import { allowedOriginOf } from "@cp949/rx-bridge-electron/main";

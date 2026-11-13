@@ -28,7 +28,7 @@
 
 - **`snapshotValue` 반환을 `{ hasValue, value }` 래퍼로.** `undefined` 값 모호함은 풀리지만 호출마다 객체를 만들고 호출부가 길어져 판별 반복을 줄이는 목적과 어긋난다. `snapshot.status`가 항상 남아 있어 모호한 경우의 우회 경로가 있다.
 - **`snapshotValue(snapshot, fallback)`.** `undefined`·`null` 값 처리가 호출부마다 달라진다.
-- **`RemoteStateSnapshot`에 `value`를 항상 두기.** 공개 계약 변경이다. 모든 소비자의 판별 분기가 바뀐다([ADR 0024](0024-remote-state-snapshot-store.md)가 같은 이유로 기각).
+- **`RemoteStateSnapshot`에 `value`를 항상 두기.** 공개 계약 변경이다. 모든 소비자의 판별 분기가 바뀐다. [ADR 0024](0024-remote-state-snapshot-store.md)가 snapshot에 error를 추가하는 안을 기각한 이유(공개 계약 변경, 소비자 판별 분기 변경)와 같다.
 - **`originOf`라는 일반 이름.** `/main` 공개 이름으로는 용도가 모호하다. 반환값을 `allowedOrigins`와 비교한다는 용도를 이름에 둔다.
 - **`bindElectronBridge`가 `allowedOrigins` 항목을 정규화해서 받기.** 보안 경계의 비교 규칙을 바꾸는 일이다. 이번 범위 밖이고, 문자열 완전 일치를 유지한다.
 - **`bridgeError`가 `details`를 검사하고 던지기.** 검증이 두 곳이 된다. 값 규칙 한 곳(`parseBridgeValue`)에 맡긴다.
