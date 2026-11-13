@@ -204,7 +204,7 @@ export function MainMonitorApp({ api }: Props) {
   const [terminal, setTerminal] = useState<readonly SerialLine[]>([]);
   const [errors, setErrors] = useState<readonly string[]>([]);
 
-  // 취소할 수 있는 RPC(connect)의 컨트롤러. "Cancel Pending"과 언마운트가 한꺼번에 취소한다.
+  // 취소할 수 있는 RPC(connect)의 컨트롤러. "Cancel Connect"와 언마운트가 한꺼번에 취소한다.
   const pending = useRef(new Set<AbortController>());
 
   // 오류 로그에 한 줄 추가한다. 최근 20개만 남긴다.
@@ -242,7 +242,7 @@ export function MainMonitorApp({ api }: Props) {
   // 즉시 끝나는 RPC. `signal` 없이 호출하고, 실패하면 오류 로그에 남긴다.
   const run = (call: () => Promise<unknown>) => call().catch(report);
 
-  // 오래 걸려 "Cancel Pending"으로 끊을 수 있는 RPC(connect). 취소 컨트롤러를 등록해 두고,
+  // 오래 걸려 "Cancel Connect"로 끊을 수 있는 RPC(connect). 취소 컨트롤러를 등록해 두고,
   // 취소로 끝난 경우를 제외한 오류만 로그에 남긴다.
   const invokeCancelable = async (
     call: (signal: AbortSignal) => Promise<unknown>,
@@ -296,7 +296,7 @@ export function MainMonitorApp({ api }: Props) {
               pending.current.forEach((controller) => controller.abort())
             }
           >
-            Cancel Pending
+            Cancel Connect
           </button>
         </div>
         <div className="field-row">
