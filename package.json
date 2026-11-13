@@ -16,7 +16,7 @@
   "devDependencies": {
     "oxfmt": "^0.78.0",
     "oxlint": "^1.93.0",
-    "turbo": "^2.11.2",
+    "turbo": "^2.11.11",
     "typescript": "6.0.3"
   },
   "packageManager": "pnpm@11.25.0",

@@ -38,13 +38,13 @@
     "verify": "pnpm build && pnpm check-types && pnpm test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
-    "@vitest/coverage-v8": "^5.0.1",
+    "@playwright/test": "^1.65.0",
+    "@vitest/coverage-v8": "^5.1.0",
     "electron": "^44.4.5",
-    "release-it": "^21.1.0",
+    "release-it": "^21.1.2",
     "rxjs": "^7.8.2",
-    "tsdown": "^0.23.0",
-    "vitest": "^5.0.1"
+    "tsdown": "^0.23.7",
+    "vitest": "^5.1.0"
   },
   "peerDependencies": {
     "electron": ">=29",
