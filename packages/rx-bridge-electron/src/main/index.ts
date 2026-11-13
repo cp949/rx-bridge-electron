@@ -1,3 +1,4 @@
+export { bridgeError, type DomainError } from "./bridge-error.js";
 export { createBridgeServer } from "./create-bridge-server.js";
 export type { ImplServerOptions } from "./create-bridge-server.js";
 export type {

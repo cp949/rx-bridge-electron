@@ -506,23 +506,30 @@ const server = createBridgeServer(impl, { schemas });
 
 ### 허용 에러 코드
 
-`options.errors: ErrorsFor<AppBridge>`는 RPC operation마다 handler가 보낼 수 있는 도메인 에러 코드 목록(`readonly string[]`)입니다.
+`options.errors: ErrorsFor<AppBridge>`는 RPC operation마다 handler가 보낼 수 있는 도메인 에러 코드 목록(`readonly string[]`)입니다. handler는 `bridgeError(code, message, details?)`로 에러를 만들어 던집니다.
 
 ```ts
+import {
+  bridgeError,
+  createBridgeServer,
+} from "@cp949/rx-bridge-electron/main";
+
 export const errors = {
   device: { rpc: { connect: ["DEVICE_TIMEOUT"] } },
 } satisfies ErrorsFor<AppBridge>;
 
 // handler 안에서
-throw Object.assign(new Error("Device response timeout"), {
-  code: "DEVICE_TIMEOUT",
+throw bridgeError("DEVICE_TIMEOUT", "Device response timeout", {
+  retryAfterMs: 500, // 선택. 값 규칙을 만족해야 합니다.
 });
 
 const server = createBridgeServer(impl, { errors });
 ```
 
-- handler가 `code`·`message`(선택적으로 값 규칙을 만족하는 `details`)를 가진 값을 던지고, `code`가 목록에 있으면 Renderer는 그 코드를 받습니다.
-- 목록에 없거나 형태가 어긋나면 `INTERNAL`로 바뀝니다. `message`나 `details`가 [크기 한도](#값-규칙과-크기-한도)를 넘어도 `INTERNAL`입니다.
+- Renderer는 `RemoteError`의 `code`·`message`·`details`로 받습니다.
+- `options.errors`에 그 RPC의 코드를 선언하지 않으면 Renderer는 `INTERNAL`을 받습니다. 목록은 operation별입니다. 다른 RPC에 선언한 코드는 소용없습니다.
+- `message`나 `details`가 [값 규칙과 크기 한도](#값-규칙과-크기-한도)를 어겨도 `INTERNAL`입니다. `bridgeError`는 `details`를 검사하지 않고, 전송 직전에 Main이 검사합니다.
+- `bridgeError` 없이 `code`와 `message`(선택적으로 `details`)를 가진 값을 던져도 같게 동작합니다. 형태가 어긋나면 `INTERNAL`입니다.
 
 ### Event buffer
 
