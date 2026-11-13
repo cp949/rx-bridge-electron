@@ -4,8 +4,10 @@ import { app, BrowserWindow, net, protocol } from "electron";
 import { relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createDemoComposition } from "./composition.js";
-import { originOf } from "./origin.js";
-import { bindElectronBridge } from "@cp949/rx-bridge-electron/main";
+import {
+  allowedOriginOf,
+  bindElectronBridge,
+} from "@cp949/rx-bridge-electron/main";
 
 // 패키징된 앱은 `app://`로 Renderer를 로드한다. `app.whenReady()` 전에 등록해야 한다.
 protocol.registerSchemesAsPrivileged([
@@ -60,7 +62,7 @@ async function start(): Promise<void> {
 
   // bridge 요청과 창 이동을 허용할 origin은 Renderer 하나뿐이다.
   const allowedOrigins = [
-    developmentUrl === undefined ? "app://." : originOf(developmentUrl),
+    developmentUrl === undefined ? "app://." : allowedOriginOf(developmentUrl),
   ];
   const composition = createDemoComposition();
   const bridge = bindElectronBridge({
@@ -86,7 +88,7 @@ async function start(): Promise<void> {
     // 새 창 열기와 허용 origin 밖으로의 이동을 막는다.
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event, url) => {
-      if (originOf(url) !== allowedOrigins[0]) event.preventDefault();
+      if (allowedOriginOf(url) !== allowedOrigins[0]) event.preventDefault();
     });
     // 이 창의 `role`이 `authorize`의 `context.windowRole`이 된다.
     bridge.attach(window.webContents, role);

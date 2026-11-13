@@ -7,6 +7,7 @@ export type {
   SchemasFor,
 } from "../contract/index.js";
 export {
+  allowedOriginOf,
   bindElectronBridge,
   DEFAULT_ELECTRON_BRIDGE_NAMESPACE,
   ELECTRON_BRIDGE_CHANNELS,
