@@ -50,3 +50,11 @@ _Avoid_: 계약에서 Renderer 타입을 추론하던 옛 타입, 도메인 조�
 **`SchemasFor<B>` / `ErrorsFor<B>`**:
 계약과 같은 모양의 선택적 중첩 map 타입. `SchemasFor<B>`는 `createBridgeServer`의 `options.schemas`에 두는 operation 단위 선택 검증 스키마(없으면 도메인 스키마 없이 통과, 구조·크기 검사는 항상 유지)이고, `ErrorsFor<B>`는 `options.errors`에 두는 RPC별 허용 도메인 에러 코드 목록이다.
 _Avoid_: descriptor(`rpc()`/`state()`/`event()`)에 스키마를 항상 붙여야 했던 옛 모델(제거됨)
+
+**허용 origin (allowed origin)**:
+`bindElectronBridge`의 `allowedOrigins` 항목이다. 요청 frame의 URL을 `allowedOriginOf`로 정규화한 문자열(`file://`, `http://localhost:5173`, `app://.`)과 완전 일치할 때만 sender admission의 origin 판정을 통과한다. 경로·query·hash·끝의 `/`는 없다. 판정 자체는 sender admission이 한다([ADR 0028](docs/adr/0028-small-framework-neutral-helpers.md), [ADR 0016](docs/adr/0016-sender-admission.md)).
+_Avoid_: 신뢰 URL, origin 패턴(와일드카드·접두어 비교가 아니다)
+
+**도메인 에러 (domain error)**:
+handler가 던지는 `code`·`message`·`details?` 형태의 `Error`다. `bridgeError`가 만들고, `options.errors`에 그 RPC의 `code`를 선언한 경우에만 Renderer에 `RemoteError`로 그대로 전달된다. 선언하지 않았거나 값 규칙을 어기면 `INTERNAL`이다([ADR 0028](docs/adr/0028-small-framework-neutral-helpers.md)).
+_Avoid_: 커스텀 에러 클래스(`instanceof`로 구분하는 계약이 아니다)

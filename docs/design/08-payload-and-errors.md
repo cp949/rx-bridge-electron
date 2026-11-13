@@ -168,6 +168,8 @@ handler가 throw하거나 reject하면 `RpcRequests`가 다음 순서로 분류�
    6. 2~5 어디서든 예외가 나면(필드 getter의 throw, 한도 초과, clone 실패) `INTERNAL`.
 4. 결과 `{ code, message, details? }`를 응답한다.
 
+`bridgeError(code, message, details?)`는 3번이 읽는 형태(`Error`에 `code`·선택적 `details`)를 만드는 helper다. 검사는 하지 않고, 선언 목록·`details` 값 규칙·한도는 위 `serializeError`가 판정한다([ADR 0028](../adr/0028-small-framework-neutral-helpers.md)).
+
 선언된 도메인 에러의 한도 초과는 `validation-failed` 진단을 남기지 않는다. `validation-failed`는 출력 경계(4.2) 전용이다.
 
 ### 4.4 `authorize` 판정 분류
@@ -239,5 +241,5 @@ RPC의 취소는 `CANCELLED "Request cancelled."`다. stream의 취소는 retire
 
 ## 7. 관련 문서
 
-- ADR: [0004 제한된 payload 프로필](../adr/0004-validated-bounded-payloads.md), [0011 authorize 예외 INTERNAL](../adr/0011-authorize-exception-internal.md), [0012 경량 타입 계약](../adr/0012-lightweight-type-contract.md)(`payloadLimits` 서버 옵션 개정), [0016 sender admission](../adr/0016-sender-admission.md)(envelope parse 소유, `ENVELOPE_LIMITS`), [0010 운영 진단](../adr/0010-operational-diagnostics.md)(`PayloadLimitError` 도입)
+- ADR: [0004 제한된 payload 프로필](../adr/0004-validated-bounded-payloads.md), [0011 authorize 예외 INTERNAL](../adr/0011-authorize-exception-internal.md), [0012 경량 타입 계약](../adr/0012-lightweight-type-contract.md)(`payloadLimits` 서버 옵션 개정), [0016 sender admission](../adr/0016-sender-admission.md)(envelope parse 소유, `ENVELOPE_LIMITS`), [0010 운영 진단](../adr/0010-operational-diagnostics.md)(`PayloadLimitError` 도입), [0028 작은 helper 함수](../adr/0028-small-framework-neutral-helpers.md)(`bridgeError`)
 - 설계 문서: [01. 계약과 등록](01-contract.md), [03. Transport와 연결 설정](03-transport-and-wiring.md), [05. RPC](05-rpc.md), [06. Main 스트림 전달](06-stream-delivery.md), [09. 세션 자원 한도](09-resource-limits.md), [11. 진단](11-diagnostics.md)
