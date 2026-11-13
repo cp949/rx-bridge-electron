@@ -59,7 +59,8 @@ export interface UpstreamSink {
 }
 
 export type UpstreamRegistration =
-  StateRegistrationEntry | EventRegistrationEntry;
+  | StateRegistrationEntry
+  | EventRegistrationEntry;
 
 /** key 하나를 공유하는 upstream 1개와 그 member(토큰→sink) 집합. */
 interface SharedEntry {

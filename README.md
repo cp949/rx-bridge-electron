@@ -29,7 +29,7 @@ pnpm build          # 라이브러리 dist와 데모 out 빌드
 pnpm test           # 라이브러리 test, 데모 unit test와 Electron test
 pnpm lint
 pnpm check-types
-pnpm format         # prettier --write
+pnpm format         # oxfmt (쓰기)
 pnpm verify         # format:check → lint → check-types → test → build
 ```
 

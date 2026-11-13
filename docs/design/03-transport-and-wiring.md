@@ -122,7 +122,7 @@ Renderer가 preload 뒤에서 다시 parse하는 이유: `createRendererApi`는 
 4. envelope parse·admission·판정·진단은 server(`StreamBridgeServer`)만 한다. adapter는 번역과 채널 연결만 한다.
 5. Main과 preload의 기본 namespace는 같은 상수 `DEFAULT_ELECTRON_BRIDGE_NAMESPACE`다. preload 기본 `globalName`과 `createRendererApi`가 읽는 전역 이름은 같은 상수 `DEFAULT_BRIDGE_GLOBAL_NAME`이다.
 6. `allowedOrigins`에는 기본값이 없다.
-7. `src/{preload,protocol,renderer,testing}`은 `src/main/*`을 값으로 import하지 않는다(`import type`만 허용, eslint `@typescript-eslint/no-restricted-imports`가 강제). `src/protocol/electron-channels.ts`는 런타임 import가 없는 leaf다.
+7. `src/{preload,protocol,renderer,testing}`은 `src/main/*`을 값으로 import하지 않는다(`import type`만 허용, oxlint `no-restricted-imports`가 강제). `src/protocol/electron-channels.ts`는 런타임 import가 없는 leaf다.
 8. loopback transport는 `./testing` subpath에만 있고 `electron`을 런타임에 불러오지 않는다.
 
 ## 4. 흐름

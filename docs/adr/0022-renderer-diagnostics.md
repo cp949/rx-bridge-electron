@@ -50,10 +50,15 @@
      | "transport-failed";
 
    export type HandshakeFailureReason =
-     "transport" | "malformed" | "version-mismatch" | "invalid-manifest";
+     | "transport"
+     | "malformed"
+     | "version-mismatch"
+     | "invalid-manifest";
 
    export type DroppedMessageReason =
-     "malformed" | "envelope-mismatch" | "out-of-order";
+     | "malformed"
+     | "envelope-mismatch"
+     | "out-of-order";
 
    export type RendererDiagnostic =
      | {

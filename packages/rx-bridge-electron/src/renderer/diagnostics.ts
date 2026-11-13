@@ -27,11 +27,16 @@ export type SubscriptionCloseCause =
 
 /** `handshake-failed` 이벤트의 실패 원인. */
 export type HandshakeFailureReason =
-  "transport" | "malformed" | "version-mismatch" | "invalid-manifest";
+  | "transport"
+  | "malformed"
+  | "version-mismatch"
+  | "invalid-manifest";
 
 /** `message-dropped` 이벤트의 폐기 원인. */
 export type DroppedMessageReason =
-  "malformed" | "envelope-mismatch" | "out-of-order";
+  | "malformed"
+  | "envelope-mismatch"
+  | "out-of-order";
 
 /**
  * Renderer 진단 이벤트. 닫힌 판별 유니온이다. 식별자(`requestId`·

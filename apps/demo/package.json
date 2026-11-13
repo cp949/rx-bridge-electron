@@ -12,7 +12,6 @@
     "test:unit": "vitest run --environment jsdom --exclude test/demo.electron.test.ts",
     "test:electron": "pnpm build && vitest run --testTimeout 30000 test/demo.electron.test.ts",
     "test:electron:packaged": "DEMO_PACKAGED_EXECUTABLE=release/linux-unpacked/demo pnpm exec vitest run --testTimeout 30000 test/demo.electron.test.ts",
-    "lint": "eslint .",
     "package": "pnpm build && electron-builder --config electron-builder.yml",
     "verify": "pnpm check-types && pnpm test && pnpm build"
   },

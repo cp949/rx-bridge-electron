@@ -166,10 +166,12 @@ export function parseWireKey(key: string): ParseWireKeyVerdict {
 }
 
 export type OperationPathReason =
-  "leaf-namespace-collision" | "duplicate-or-collision";
+  | "leaf-namespace-collision"
+  | "duplicate-or-collision";
 
 export type OperationPathVerdict =
-  OperationKeyOk | { readonly ok: false; readonly reason: OperationPathReason };
+  | OperationKeyOk
+  | { readonly ok: false; readonly reason: OperationPathReason };
 
 interface TrieNode {
   leaf: boolean;

@@ -38,7 +38,9 @@ export type Admission =
   | { readonly reason: SenderRejectReason };
 
 type LifecycleReason =
-  "main-frame-navigation" | "render-process-gone" | "destroyed";
+  | "main-frame-navigation"
+  | "render-process-gone"
+  | "destroyed";
 
 /** `retireReason`에 실리는 retire 사유. lifecycle 3종에 detach·dispose·새 clientId를 더한다. */
 export type RetireReason = LifecycleReason | "detach" | "dispose" | "replaced";
