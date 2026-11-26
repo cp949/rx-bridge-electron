@@ -20,5 +20,5 @@ URL 확인과 전역 준비 사이에 대기가 없으면 경쟁한다. `package
 
 창을 찾은 뒤 `page.waitForFunction(() => globalThis.<전역> !== undefined)`로 준비를 기다리고, 비동기 초기화가
 있으면 그 완료(예: `ready()` Promise)를 await한 뒤 evaluate한다. 한 번만 훑고 없으면 실패하는 창 탐색은
-poll로 바꾼다. [TRP-001](TRP-001-demo-electron-e2e-flake.md)의 `apps/demo` `windowFor`도 대기 없이 창 텍스트를
-읽는다.
+poll로 바꾼다. `apps/demo`의 `windowFor`가 대기 없이 창 텍스트를 읽다가 실패한 사례는
+[TRP-001](TRP-001-demo-electron-e2e-flake.md)에 있다(해결됨).
