@@ -51,6 +51,29 @@ RD-025 작업 중 실험이 Electron 44.4.5에서 15개 case(문서 교체 9건,
 
 **수용한 변화**: navigation이 *시작*된 뒤 실제로 *commit*되기까지는 옛 문서가 아직 살아 있으므로, 그 사이 도착한 옛 문서발 RPC·구독 요청은 계속 정상 처리된다. 이전에는 이동이 시작되는 즉시 세션이 retire돼 이런 요청이 거부됐다. 이는 버그가 아니라 의도한 동작이다 — 문서가 바뀌지 않았으면 세션이 계속 유효해야 맞다.
 
+## 자동 시험
+
+위 실험의 일부를 실제 Electron 시험으로 고정한다. Electron을 올려 이벤트 동작이 달라지면 이 시험이 실패한다. 파일은 `packages/rx-bridge-electron/test/electron/multi-window/`에 있다.
+
+| 사례                     | 문서 | 시험 파일                       |
+| ------------------------ | ---- | ------------------------------- |
+| `history.pushState`      | 생존 | `multi-window.electron.test.ts` |
+| `location.hash`          | 생존 | `multi-window.electron.test.ts` |
+| `will-navigate` 차단     | 생존 | `multi-window.electron.test.ts` |
+| HTTP 204                 | 생존 | `navigation.electron.test.ts`   |
+| 다운로드 취소            | 생존 | `navigation.electron.test.ts`   |
+| beforeunload 취소        | 생존 | `navigation.electron.test.ts`   |
+| reload                   | 교체 | `multi-window.electron.test.ts` |
+| 연결 거부                | 교체 | `navigation.electron.test.ts`   |
+| renderer crash 뒤 reload | 교체 | `navigation.electron.test.ts`   |
+
+일반 cross-document 이동, 같은 URL `loadURL`, `history.back()` 복귀, `location.replace`, 본문 있는 HTTP 4xx/5xx는 사례별 시험이 없다.
+
+Electron 45.5.0에서 위 시험의 결과는 이 ADR의 판정과 같다. beforeunload 취소는 이동을 시작한 쪽에 따라 이벤트가 다르다.
+
+- Main의 `loadURL`: `will-prevent-unload` 뒤에 `ERR_ABORTED`(-3) `did-fail-load`가 온다. frame은 현재 문서가 아니다. 시험은 이 경로로 routingId 비교를 확인한다.
+- Renderer의 `location.href`: `will-prevent-unload`만 관측했다. `did-start-navigation`과 `did-fail-load`는 오지 않았다. 별도 시험은 없다.
+
 ## 관련 ADR
 
 - [ADR 0015](0015-rpc-request-lifecycle.md) — "근거 가설"과 "틀렸을 때의 대가" 절이 `did-start-navigation` 기준으로 세션 현재성과 `session.signal` abort의 동치를 서술했다. 이 ADR이 선택한 조합 신호로 그 가설 문구를 개정한다(해당 절에 인라인 개정 표시를 남겼다). 새 가설 문구: "main frame `routingId`는 `did-navigate` 또는 (`did-fail-load`이면서 그 시점의 `contents.mainFrame.routingId`가 이벤트의 `frameRoutingId`와 일치하는 경우) 없이는 바뀌지 않는다."
