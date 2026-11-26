@@ -10,16 +10,19 @@
 
 ## 목차
 
+처음 쓸 때는 1~7을 순서대로 읽습니다. 8~11은 필요할 때 찾아보는 자료입니다.
+
 1. [진입점](#진입점)
 2. [설치](#설치)
 3. [시작하기](#시작하기)
-4. [Renderer에서 쓰기](#renderer에서-쓰기): API 모양, RPC, State, Event, 오류 코드, 구독 종료 원인, `api.dispose()`
+4. [Renderer에서 쓰기](#renderer에서-쓰기): API 모양, RPC, State, Event, `api.dispose()`
 5. [프레임워크 연동](#프레임워크-연동): React, Event·RPC 직접 사용, TanStack Query
 6. [Main 구현](#main-구현): `impl`과 `authorize`, 스키마, 허용 에러 코드, Event buffer, State source 교체
 7. [Electron 연결](#electron-연결): 보안 설정, 기본값, 명시 형태
 8. [한도와 진단](#한도와-진단): 값 규칙과 크기 한도, 세션 자원 한도, Main 진단, Renderer 진단
 9. [테스트](#테스트)
-10. [범위 밖](#범위-밖)
+10. [레퍼런스](#레퍼런스): [오류 코드](#오류-코드), [구독 종료 원인](#구독-종료-원인)
+11. [범위 밖](#범위-밖)
 
 동작의 모든 경우와 설계 이유는 [설계 문서](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/README.md)에 있습니다. 이 README는 사용법만 다룹니다.
 
@@ -117,6 +120,8 @@ api.device.state.connection.subscribe({
 });
 ```
 
+`allowedOrigins`에는 Renderer를 로드하는 URL의 origin을 넣습니다. 형식과 연결 실패 진단은 [보안 설정](#보안-설정)에 있습니다.
+
 `impl`이 계약과 어긋나면(operation 누락, handler·source 형태 오류, 객체 리터럴의 초과 operation) 컴파일에 실패합니다. 자세한 규칙은 [Main 구현](#main-구현)에 있습니다.
 
 ## Renderer에서 쓰기
@@ -156,6 +161,18 @@ const result = await api.device.rpc.connect(undefined, {
 
 응답, 취소, 제한 시간 중 먼저 일어난 하나만 결과가 됩니다. 실패는 `code`를 가진 `RemoteError`로 옵니다([오류 코드](#오류-코드)).
 
+```ts
+import { RemoteError } from "@cp949/rx-bridge-electron/renderer";
+
+try {
+  await api.device.rpc.connect();
+} catch (error) {
+  if (error instanceof RemoteError) console.error(error.code, error.message);
+}
+```
+
+코드 9개의 뜻과 재시도 여부는 [오류 코드](#오류-코드) 표에 있습니다.
+
 `DEADLINE_EXCEEDED`는 두 곳에서 옵니다. Renderer의 `timeoutMs`와 Main의 `resourceLimits.maxRpcDurationMs`입니다. 먼저 확정된 쪽이 결과입니다.
 
 ### State
@@ -179,6 +196,17 @@ const snapshot = api.device.state.connection.snapshot;
 if (snapshot.status === "current") console.log(snapshot.value.connected);
 ```
 
+`snapshotValue(snapshot)`은 `current`·`stale`이면 `value`를, 아니면 `undefined`를 돌려줍니다. 상태 판별을 반복하지 않아도 됩니다.
+
+```ts
+import { snapshotValue } from "@cp949/rx-bridge-electron/renderer";
+
+const connection = snapshotValue(api.device.state.connection.snapshot);
+console.log(connection?.connected); // 값이 아직 없으면 undefined
+```
+
+State 타입에 `undefined`가 들어 있으면 반환된 `undefined`가 "값 없음"인지 "값이 `undefined`"인지 알 수 없습니다. 이때는 `snapshot.status`를 직접 봅니다. `null`은 값이 있는 경우입니다. 없음을 검사할 때 `??`가 아니라 `=== undefined`를 씁니다.
+
 화면 프레임워크에 연결할 때는 [프레임워크 연동](#프레임워크-연동)의 `snapshotStore`를 씁니다.
 
 ### Event
@@ -194,47 +222,7 @@ api.relay.event.fault.subscribe({
 });
 ```
 
-### 오류 코드
-
-RPC와 구독의 실패는 `RemoteError`(`code`, `message`, 선택적 `details`)로 옵니다. 라이브러리가 만드는 코드는 아래 9개입니다. 재시도 열은 같은 요청을 다시 보낼 가치가 있는지입니다.
-
-| 코드                 | 뜻과 주요 원인                                                                                                                                                    | RPC | 구독     | 재시도                                            |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------- | ------------------------------------------------- |
-| `INVALID_ARGUMENT`   | 입력이 크기 한도나 입력 스키마를 어겼습니다. `timeoutMs`가 잘못됐습니다                                                                                           | O   | X        | 없음. 같은 입력은 같은 결과입니다                 |
-| `NOT_FOUND`          | 등록되지 않은 operation입니다                                                                                                                                     | O   | O        | 없음                                              |
-| `FORBIDDEN`          | `authorize`가 거부했거나, 허용되지 않은 창·연결이 해제된 창에서 보냈습니다                                                                                        | O   | O        | 없음. 권한 판정이 바뀌어야 합니다                 |
-| `CANCELLED`          | 결과 전에 끝났습니다. `signal` abort, `api.dispose()`, Main 세션 종료                                                                                             | O   | O        | 없음. 세션 종료는 같은 문서에서 복구되지 않습니다 |
-| `DEADLINE_EXCEEDED`  | `timeoutMs` 또는 Main `maxRpcDurationMs`를 넘었습니다                                                                                                             | O   | X        | 있음. 멱등 작업만, 지연을 두고                    |
-| `RESOURCE_EXHAUSTED` | 세션의 동시 RPC·구독 한도를 넘었습니다                                                                                                                            | O   | O        | 있음. 진행 중인 요청이 끝난 뒤                    |
-| `VERSION_MISMATCH`   | 요청의 프로토콜 버전이 다릅니다. 직접 만든 transport가 잘못된 버전을 보낼 때 옵니다. 배포 버전이 어긋나면 `createRendererApi`가 먼저 `INTERNAL`로 실패합니다      | O   | X        | 없음. 배포가 어긋났습니다                         |
-| `INTERNAL`           | Main 쪽 결함입니다. 선언하지 않은 handler 예외, 출력 검증 실패, `authorize` 예외·reject, source 오류. 전송 실패(값 규칙을 어긴 입력을 preload가 거부한 경우 포함) | O   | O        | Main 쪽 원인이면 없음                             |
-| `STREAM_OVERFLOW`    | Event buffer가 가득 찼습니다(overflow 정책 `"error"`). 대기 중인 값을 모두 전달한 뒤 옵니다                                                                       | X   | O(Event) | 다시 구독할 수 있지만 빠진 값은 복구되지 않습니다 |
-
-이 밖에 `options.errors`로 허용한 도메인 코드가 handler에서 그대로 옵니다([허용 에러 코드](#허용-에러-코드)). 코드별 메시지와 판정 순서는 [설계 08. Payload와 오류 모델](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/08-payload-and-errors.md)의 "오류 코드" 절에 있습니다.
-
-### 구독 종료 원인
-
-State·Event 구독이 어떻게 끝나는지 정리합니다. 끝난 구독은 스스로 다시 구독하지 않습니다.
-
-| 원인                                                                                                          | 구독자가 받는 것                                                                             |
-| ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| 구독자가 `unsubscribe()`                                                                                      | 없음                                                                                         |
-| Main source가 complete                                                                                        | `complete`                                                                                   |
-| `api.dispose()`                                                                                               | `complete`                                                                                   |
-| Main 세션 종료(`attach` 해제, `server.dispose()`, bind `dispose()`)                                           | `error`: `CANCELLED "Bridge session ended."`                                                 |
-| `attach` 해제, `server.dispose()`, bind `dispose()` 뒤의 새 구독                                              | 구독 확인 직후 `error`: `FORBIDDEN "Bridge sender is not authorized."`(RPC 거부와 같은 문구) |
-| `authorize` 거부                                                                                              | `error`: `FORBIDDEN`                                                                         |
-| 세션 구독 한도 초과                                                                                           | `error`: `RESOURCE_EXHAUSTED`                                                                |
-| Event buffer 초과(overflow 정책 `"error"`)                                                                    | `error`: `STREAM_OVERFLOW`                                                                   |
-| Main source error, 출력 검증 실패, `authorize` 예외·reject                                                    | `error`: `INTERNAL`. source 오류의 `code`는 전달되지 않습니다                                |
-| 창 reload·탐색, renderer process 종료, 창 파괴                                                                | 없음. 그 문서 자체가 사라집니다                                                              |
-| 같은 창에서 다른 연결 ID로 다시 연결(예: 한 문서에서 같은 namespace로 `exposeBridgeInMainWorld`를 두 번 호출) | 없음. 옛 API의 `RemoteState`는 마지막 값을 유지합니다                                        |
-
-- Main 세션 종료는 `authorize` 판정을 기다리던 구독에도 옵니다. 아직 전달하지 않은 값은 버립니다.
-- `RemoteState`는 구독이 끝나면 값이 있었으면 `stale`, 없었으면 `uninitialized`가 됩니다.
-- Main에서 source를 바꿔야 한다면 source를 끝내지 말고 [State source 교체](#state-source-교체)처럼 평탄화합니다.
-
-세션 종료 통지의 세부 규칙은 [설계 04. 문서 세션](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/04-document-session.md)과 [ADR 0020](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0020-stream-terminal-on-retire.md)에 있습니다.
+구독이 끝나는 경우와 받는 것은 [구독 종료 원인](#구독-종료-원인) 표에 있습니다.
 
 ### `api.dispose()`
 
@@ -273,7 +261,7 @@ export function useRemoteState<T>(
 }
 ```
 
-세 번째 인자 `getServerSnapshot`은 생략합니다. Electron renderer에는 SSR이 없습니다.
+세 번째 인자 `getServerSnapshot`은 생략합니다. Electron renderer에는 SSR이 없습니다. 값만 필요하면 `snapshotValue(useRemoteState(state))`로 꺼냅니다([State](#state)).
 
 - store의 listener들은 `state` 구독 하나를 공유합니다. 마지막 listener가 나가면 구독을 해제합니다.
 - 원격 `complete`·`error` 뒤에는 `stale`·`uninitialized`에서 멈추고 다시 구독하지 않습니다. 다시 구독하려면 컴포넌트를 remount하세요. 남아 있던 listener도 새 값을 받습니다.
@@ -312,25 +300,40 @@ function FaultView() {
 }
 ```
 
-RPC는 호출마다 `AbortController`를 만들고 unmount 때 진행 중인 호출을 모두 abort하세요. `signal`을 넘기지 않으면 화면을 떠나도 응답이나 `timeoutMs`까지 Main의 동시 RPC 한도 한 칸을 차지합니다. handler가 `signal`을 무시하면 handler가 끝날 때까지 차지합니다.
+RPC는 대부분 `signal` 없이 호출해도 됩니다. 비용은 응답이나 `timeoutMs`(기본 30초)가 올 때까지 세션의 동시 RPC 한도(`maxConcurrentRpc`, 기본 64) 한 칸입니다. `timeoutMs`가 지나면 Renderer가 Main에 취소를 보냅니다. handler가 `signal`을 무시하면 handler가 끝날 때까지 그 칸을 차지합니다.
+
+`signal`은 오래 걸리거나 화면을 떠날 때 끊어야 하는 RPC에만 넘깁니다. 이 경우 `AbortController`를 만들어 unmount 때 abort합니다.
 
 ```tsx
-const controllers = useRef(new Set<AbortController>());
-useEffect(() => () => controllers.current.forEach((c) => c.abort()), []);
+function ConnectButton() {
+  const controller = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => controller.current?.abort(), []);
 
-const invoke = async (call: (signal: AbortSignal) => Promise<unknown>) => {
-  const controller = new AbortController();
-  controllers.current.add(controller);
+  const connect = async () => {
+    controller.current?.abort(); // 이전 연결 요청이 남아 있으면 끊고 새로 시작합니다.
+    const current = new AbortController();
+    controller.current = current;
+    try {
+      await api.device.rpc.connect(undefined, { signal: current.signal });
+    } catch (error) {
+      if (!current.signal.aborted) setOperationError(errorText(error));
+    }
+  };
+
+  // <button onClick={() => void connect()}>
+}
+```
+
+즉시 끝나는 RPC는 `try`/`catch`만 둡니다.
+
+```tsx
+const turnOn = async () => {
   try {
-    await call(controller.signal);
+    await api.relay.rpc.turnOn();
   } catch (error) {
-    if (!controller.signal.aborted) setOperationError(errorText(error));
-  } finally {
-    controllers.current.delete(controller);
+    setOperationError(errorText(error));
   }
 };
-
-// <button onClick={() => void invoke((signal) => api.relay.rpc.turnOn(undefined, { signal }))}>
 ```
 
 ### TanStack Query
@@ -392,7 +395,7 @@ export function useSaveNote() {
 }
 ```
 
-- **`signal` 전달.** TanStack이 query를 취소하면(`cancelQueries`, 결과를 기다리는 observer 없이 unmount 등) RPC가 `RemoteError("CANCELLED")`로 끝나고 Main handler의 `context.signal`도 abort됩니다. query는 error가 되지 않고 이전 상태로 돌아갑니다.
+- **`signal` 전달.** `queryFn`은 TanStack이 `signal`을 이미 주므로 그대로 넘깁니다(앞 절의 "오래 걸리는 RPC에만" 기준은 직접 호출에 적용됩니다). TanStack이 query를 취소하면(`cancelQueries`, 결과를 기다리는 observer 없이 unmount 등) RPC가 `RemoteError("CANCELLED")`로 끝나고 Main handler의 `context.signal`도 abort됩니다. query는 error가 되지 않고 이전 상태로 돌아갑니다.
 - **`queryKey`.** 입력값을 key에 넣습니다. TanStack의 기본 key hash는 `JSON.stringify`라 일반 객체·배열·문자열·유한한 수에는 그대로 쓸 수 있습니다. 입력에 `bigint`(throw)나 `NaN`·`Infinity`(`null`로 합쳐짐)가 있으면 `queryKeyHashFn`을 따로 둡니다.
 - **retry 판정.** TanStack query의 기본값은 어떤 오류든 3회 재시도입니다. [오류 코드](#오류-코드) 표에서 재시도 가치가 있는 코드는 `RESOURCE_EXHAUSTED`와 `DEADLINE_EXCEEDED`뿐입니다. 도메인 코드, `api.dispose()` 뒤의 `CANCELLED`, `RemoteError`가 아닌 오류도 재시도하지 않습니다.
 - **재시도 간격.** `timeoutMs`가 지나도 Main의 동시 RPC 한도 칸은 handler가 끝날 때 비워집니다([ADR 0015](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0015-rpc-request-lifecycle.md)). `signal`을 무시하는 handler 뒤로 곧바로 재시도하면 `DEADLINE_EXCEEDED`가 `RESOURCE_EXHAUSTED`로 바뀔 수 있으므로 `retryDelay`를 0으로 두지 않습니다(기본값은 지수 backoff).
@@ -406,11 +409,13 @@ export function useSaveNote() {
 
 `impl: BridgeImpl<AppBridge>`는 계약의 모든 도메인·operation에 대응하는 handler와 source를 가진 일반 객체입니다.
 
-| 카테고리 | `impl` 값                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------ |
-| `rpc`    | `(input, context: BridgeContext) => O \| Promise<O>`                                             |
-| `state`  | `currentValueSource(source)`. `source`는 `getValue()`를 가진 `Observable`(예: `BehaviorSubject`) |
-| `event`  | `Observable<T>`, `broadcastEvent(...)`, `scopedEvent(...)`                                       |
+| 카테고리 | `impl` 값                                                                                                      |
+| -------- | -------------------------------------------------------------------------------------------------------------- |
+| `rpc`    | `(input, context: BridgeContext) => O \| Promise<O>`                                                           |
+| `state`  | `getValue()`를 가진 `Observable`(예: `BehaviorSubject`). 그대로 쓰거나 `currentValueSource(source)`로 감쌉니다 |
+| `event`  | `Observable<T>`, `broadcastEvent(...)`, `scopedEvent(...)`                                                     |
+
+`currentValueSource`는 구독할 때마다 `getValue()`를 먼저 내보내고, 이어지는 첫 방출이 같은 값이면 건너뜁니다. `BehaviorSubject`는 구독 시 현재값을 스스로 내므로 감싸지 않아도 됩니다. `getValue()`만 있고 구독 시 현재값을 내지 않는 source에는 감싸야 합니다. 감싸지 않으면 첫 변경 전까지 구독자가 값을 받지 못합니다.
 
 계약과 어긋나면(누락, 초과, handler·source 형태 오류) 컴파일에 실패합니다. 초과 operation 검사는 TypeScript의 excess property check라 객체 리터럴에만 적용됩니다. 다른 변수를 거쳐 넘긴 객체의 초과 operation은 타입 검사를 통과하고 Renderer에 노출됩니다(Renderer 타입에는 없습니다). 근거는 [ADR 0012](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0012-lightweight-type-contract.md)에 있습니다.
 
@@ -477,23 +482,31 @@ const server = createBridgeServer(impl, { schemas });
 
 ### 허용 에러 코드
 
-`options.errors: ErrorsFor<AppBridge>`는 RPC operation마다 handler가 보낼 수 있는 도메인 에러 코드 목록(`readonly string[]`)입니다.
+`options.errors: ErrorsFor<AppBridge>`는 RPC operation마다 handler가 보낼 수 있는 도메인 에러 코드 목록(`readonly string[]`)입니다. handler는 `bridgeError(code, message, details?)`로 에러를 만들어 던집니다.
 
 ```ts
+import {
+  bridgeError,
+  createBridgeServer,
+} from "@cp949/rx-bridge-electron/main";
+
 export const errors = {
   device: { rpc: { connect: ["DEVICE_TIMEOUT"] } },
 } satisfies ErrorsFor<AppBridge>;
 
 // handler 안에서
-throw Object.assign(new Error("Device response timeout"), {
-  code: "DEVICE_TIMEOUT",
+throw bridgeError("DEVICE_TIMEOUT", "Device response timeout", {
+  retryAfterMs: 500, // 선택. 값 규칙을 만족해야 합니다.
 });
 
 const server = createBridgeServer(impl, { errors });
 ```
 
-- handler가 `code`·`message`(선택적으로 값 규칙을 만족하는 `details`)를 가진 값을 던지고, `code`가 목록에 있으면 Renderer는 그 코드를 받습니다.
-- 목록에 없거나 형태가 어긋나면 `INTERNAL`로 바뀝니다. `message`나 `details`가 [크기 한도](#값-규칙과-크기-한도)를 넘어도 `INTERNAL`입니다.
+- Renderer는 `RemoteError`의 `code`·`message`·`details`로 받습니다.
+- `options.errors`에 그 RPC의 코드를 선언하지 않으면 Renderer는 `INTERNAL`을 받습니다. 목록은 operation별입니다. 다른 RPC에 선언한 코드는 소용없습니다.
+- `details`는 값 규칙을 만족하는 값입니다. `null`도 값이라 `RemoteError.details`로 그대로 옵니다. `undefined`는 생략과 같아 `details`가 없습니다.
+- `message`나 `details`가 [값 규칙과 크기 한도](#값-규칙과-크기-한도)를 어겨도 `INTERNAL`입니다. `bridgeError`는 `details`를 검사하지 않고, 전송 직전에 Main이 검사합니다.
+- `bridgeError` 없이 `code`와 `message`(선택적으로 `details`)를 가진 값을 던져도 같게 동작합니다. 형태가 어긋나면 `INTERNAL`입니다.
 
 ### Event buffer
 
@@ -560,6 +573,41 @@ Main·preload·Renderer를 Electron IPC로 잇는 연결 설정입니다. [시�
 - `allowedOrigins`는 생략할 수 없습니다. origin 검증이 보안 경계이기 때문입니다.
 - Main을 종료하기 전에 `bridge.dispose()`를 호출합니다.
 - `dispose()` 뒤의 서버와 bind는 다시 쓸 수 없습니다. 다시 연결하려면 `createBridgeServer`와 `bindElectronBridge`를 새로 만듭니다. 같은 namespace로 새로 만든 bind는 dispose된 bind의 IPC 연결을 넘겨받습니다. dispose되지 않은 bind가 있는 채 같은 namespace로 다시 만들면 오류가 납니다.
+
+`allowedOrigins`는 요청을 보낸 frame의 origin과 문자열 완전 일치로 비교합니다. Renderer를 로드하는 방식에 따라 항목이 다릅니다.
+
+| 로드 방식       | 로드하는 URL 예                         | `allowedOrigins` 항목     |
+| --------------- | --------------------------------------- | ------------------------- |
+| file            | `file:///app/out/renderer/index.html`   | `"file://"`               |
+| dev server      | `http://localhost:5173/`                | `"http://localhost:5173"` |
+| custom 프로토콜 | `app://./index.html`(`app://`으로 등록) | `"app://."`               |
+
+- 경로, query, hash, 끝의 `/`를 붙이지 않습니다. `"http://localhost:5173/"`는 일치하지 않습니다.
+- `http`·`https`의 default 포트(80·443)는 쓰지 않고, 호스트는 소문자로 씁니다. `"https://example.com:443"`은 일치하지 않고 `"https://example.com"`이 일치합니다. custom 프로토콜의 호스트는 대소문자를 그대로 둡니다(`app://HOST/`는 `"app://HOST"`).
+- dev server는 포트까지 포함합니다. `localhost`와 `127.0.0.1`은 다른 origin입니다. custom 프로토콜은 `프로토콜//호스트`이고 호스트는 로드하는 URL의 호스트(위 예는 `.`)와 같아야 합니다.
+- `"file://"`은 모든 `file:` 문서를 허용합니다. 로컬 파일 전체를 신뢰할 수 없다면 custom 프로토콜을 씁니다.
+- URL에서 항목을 만들려면 `allowedOriginOf(url)`을 씁니다. bridge가 요청 frame의 URL에 쓰는 함수와 같습니다. 이 함수는 정규화일 뿐 신뢰 판정이 아닙니다. 앱이 직접 정한 URL(자기 dev server 주소, 자기 프로토콜)에만 쓰고, 요청 frame URL 같은 외부 값으로 `allowedOrigins`를 만들지 마세요.
+
+```ts
+import { allowedOriginOf } from "@cp949/rx-bridge-electron/main";
+
+const bridge = bindElectronBridge({
+  server,
+  allowedOrigins: [allowedOriginOf(rendererUrl)], // 예: "http://localhost:5173"
+});
+```
+
+연결이 `INTERNAL`로 실패하면 먼저 origin 불일치를 확인합니다. Renderer는 거부 사유를 받지 못합니다. Main은 `diagnostics` sink가 없으면 아무것도 출력하지 않습니다. sink를 붙여 `rejected` 이벤트의 `reason`을 봅니다.
+
+```ts
+const server = createBridgeServer(impl, {
+  diagnostics: {
+    record: (event) => event.type === "rejected" && console.warn(event.reason),
+  },
+});
+```
+
+`origin-not-allowed`면 `allowedOrigins`가 틀렸습니다. 같은 증상이 `sender-unauthorized`(`attach`하지 않았거나 `dispose`된 창)와 `frame-not-main`(subframe)에서도 납니다. 진단 이벤트는 [Main 진단](#main-진단)에 있습니다.
 
 창은 다음 설정으로 만드세요: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, 고정 preload, 탐색과 창 생성 제한, 명시적 신뢰 origin 목록. Renderer 코드는 preload가 노출한 동결 transport만 받고 `ipcRenderer`나 채널 이름에 접근하지 못합니다([ADR 0001](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0001-fixed-preload-capability.md)).
 
@@ -814,6 +862,50 @@ server.dispose();
 - 같은 `webContentsId`로 새 loopback transport를 만들면 앞 transport의 구독은 `CANCELLED "Bridge session ended."`로 끝납니다.
 
 운영 코드에서는 쓰지 않습니다. Renderer는 고정 preload transport만 받아야 합니다([ADR 0001](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0001-fixed-preload-capability.md)). 전달 시점과 예외 처리의 세부는 [ADR 0017](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0017-loopback-test-transport.md)과 [설계 03. Transport와 연결 설정](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/03-transport-and-wiring.md)에 있습니다.
+
+## 레퍼런스
+
+### 오류 코드
+
+RPC와 구독의 실패는 `RemoteError`(`code`, `message`, 선택적 `details`)로 옵니다. 라이브러리가 만드는 코드는 아래 9개입니다. 재시도 열은 같은 요청을 다시 보낼 가치가 있는지입니다.
+
+| 코드                 | 뜻과 주요 원인                                                                                                                                                    | RPC | 구독     | 재시도                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------- | ------------------------------------------------- |
+| `INVALID_ARGUMENT`   | 입력이 크기 한도나 입력 스키마를 어겼습니다. `timeoutMs`가 잘못됐습니다                                                                                           | O   | X        | 없음. 같은 입력은 같은 결과입니다                 |
+| `NOT_FOUND`          | 등록되지 않은 operation입니다                                                                                                                                     | O   | O        | 없음                                              |
+| `FORBIDDEN`          | `authorize`가 거부했거나, 허용되지 않은 창·연결이 해제된 창에서 보냈습니다                                                                                        | O   | O        | 없음. 권한 판정이 바뀌어야 합니다                 |
+| `CANCELLED`          | 결과 전에 끝났습니다. `signal` abort, `api.dispose()`, Main 세션 종료                                                                                             | O   | O        | 없음. 세션 종료는 같은 문서에서 복구되지 않습니다 |
+| `DEADLINE_EXCEEDED`  | `timeoutMs` 또는 Main `maxRpcDurationMs`를 넘었습니다                                                                                                             | O   | X        | 있음. 멱등 작업만, 지연을 두고                    |
+| `RESOURCE_EXHAUSTED` | 세션의 동시 RPC·구독 한도를 넘었습니다                                                                                                                            | O   | O        | 있음. 진행 중인 요청이 끝난 뒤                    |
+| `VERSION_MISMATCH`   | 요청의 프로토콜 버전이 다릅니다. 직접 만든 transport가 잘못된 버전을 보낼 때 옵니다. 배포 버전이 어긋나면 `createRendererApi`가 먼저 `INTERNAL`로 실패합니다      | O   | X        | 없음. 배포가 어긋났습니다                         |
+| `INTERNAL`           | Main 쪽 결함입니다. 선언하지 않은 handler 예외, 출력 검증 실패, `authorize` 예외·reject, source 오류. 전송 실패(값 규칙을 어긴 입력을 preload가 거부한 경우 포함) | O   | O        | Main 쪽 원인이면 없음                             |
+| `STREAM_OVERFLOW`    | Event buffer가 가득 찼습니다(overflow 정책 `"error"`). 대기 중인 값을 모두 전달한 뒤 옵니다                                                                       | X   | O(Event) | 다시 구독할 수 있지만 빠진 값은 복구되지 않습니다 |
+
+이 밖에 `options.errors`로 허용한 도메인 코드가 handler에서 그대로 옵니다([허용 에러 코드](#허용-에러-코드)). 코드별 메시지와 판정 순서는 [설계 08. Payload와 오류 모델](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/08-payload-and-errors.md)의 "오류 코드" 절에 있습니다.
+
+### 구독 종료 원인
+
+State·Event 구독이 어떻게 끝나는지 정리합니다. 끝난 구독은 스스로 다시 구독하지 않습니다.
+
+| 원인                                                                                                          | 구독자가 받는 것                                                                             |
+| ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 구독자가 `unsubscribe()`                                                                                      | 없음                                                                                         |
+| Main source가 complete                                                                                        | `complete`                                                                                   |
+| `api.dispose()`                                                                                               | `complete`                                                                                   |
+| Main 세션 종료(`attach` 해제, `server.dispose()`, bind `dispose()`)                                           | `error`: `CANCELLED "Bridge session ended."`                                                 |
+| `attach` 해제, `server.dispose()`, bind `dispose()` 뒤의 새 구독                                              | 구독 확인 직후 `error`: `FORBIDDEN "Bridge sender is not authorized."`(RPC 거부와 같은 문구) |
+| `authorize` 거부                                                                                              | `error`: `FORBIDDEN`                                                                         |
+| 세션 구독 한도 초과                                                                                           | `error`: `RESOURCE_EXHAUSTED`                                                                |
+| Event buffer 초과(overflow 정책 `"error"`)                                                                    | `error`: `STREAM_OVERFLOW`                                                                   |
+| Main source error, 출력 검증 실패, `authorize` 예외·reject                                                    | `error`: `INTERNAL`. source 오류의 `code`는 전달되지 않습니다                                |
+| 창 reload·탐색, renderer process 종료, 창 파괴                                                                | 없음. 그 문서 자체가 사라집니다                                                              |
+| 같은 창에서 다른 연결 ID로 다시 연결(예: 한 문서에서 같은 namespace로 `exposeBridgeInMainWorld`를 두 번 호출) | 없음. 옛 API의 `RemoteState`는 마지막 값을 유지합니다                                        |
+
+- Main 세션 종료는 `authorize` 판정을 기다리던 구독에도 옵니다. 아직 전달하지 않은 값은 버립니다.
+- `RemoteState`는 구독이 끝나면 값이 있었으면 `stale`, 없었으면 `uninitialized`가 됩니다.
+- Main에서 source를 바꿔야 한다면 source를 끝내지 말고 [State source 교체](#state-source-교체)처럼 평탄화합니다.
+
+세션 종료 통지의 세부 규칙은 [설계 04. 문서 세션](https://github.com/cp949/rx-bridge-electron/blob/main/docs/design/04-document-session.md)과 [ADR 0020](https://github.com/cp949/rx-bridge-electron/blob/main/docs/adr/0020-stream-terminal-on-retire.md)에 있습니다.
 
 ## 범위 밖
 

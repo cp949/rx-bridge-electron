@@ -25,8 +25,11 @@ import type {
 import { rateValues, samplingValues } from "../bridge/device-options.js";
 import type { RelayFault, RelayStatus } from "../bridge/relay-contract.js";
 
+// 여러 스키마가 공유하는 기본 숫자 스키마
 const nonNegativeIntegerSchema = z.int().nonnegative();
 const numberValueSchema = z.number();
+
+// 허용 값 목록은 Renderer의 `<select>`와 같은 `device-options.ts`에서 가져온다.
 const rate = z.literal(
   rateValues,
   "Rate must be 10, 100, 1000, or 10000 messages per second.",
@@ -41,6 +44,10 @@ const connectionStateObject = z.object({
   phase: z.enum(["connecting", "connected", "disconnected"]),
   reason: z.literal("cable-disconnected").optional(),
 });
+/**
+ * 연결 상태 스키마. `connected`는 `phase === "connected"`와 같아야 하고,
+ * `reason`은 `disconnected`일 때만 허용한다. 값이 없는 `reason` 키는 출력에서 뺀다.
+ */
 export const connectionState: Schema<ConnectionState> = connectionStateObject
   .refine(
     ({ connected, phase, reason }) =>
@@ -60,6 +67,7 @@ const deviceMetricsObject = z.object({
   generatedTotal: nonNegativeIntegerSchema,
   forwardedTotal: nonNegativeIntegerSchema,
 });
+/** 측정값 스키마. 누적·목표 값은 0 이상의 정수, 초당 값은 숫자 */
 export const deviceMetrics: Schema<DeviceMetrics> = deviceMetricsObject;
 
 const serialLineObject = z.object({
@@ -69,51 +77,64 @@ const serialLineObject = z.object({
   }),
   at: numberValueSchema,
 });
+/** 시리얼 줄 스키마. `text`는 256자 이하로 제한한다. */
 export const serialLine: Schema<SerialLine> = serialLineObject;
 
 const deviceErrorObject = z.object({
   code: z.literal("DEVICE_TIMEOUT"),
   message: z.literal("Device response timeout"),
 });
+/** 장치 오류 event 스키마 */
 export const deviceError: Schema<DeviceError> = deviceErrorObject;
 
 const sendCommandInputObject = z.object({
+  // 출력 가능한 ASCII(0x20~0x7e) 1~80자만 허용한다.
   command: z
     .string()
     .min(1)
     .max(80)
     .regex(/^[\x20-\x7e]+$/),
 });
+/** `send` 입력 스키마 */
 export const sendCommandInput: Schema<SendCommandInput> =
   sendCommandInputObject;
 
 const sendResultObject = z.object({
   accepted: z.literal(true),
 });
+/** `send` 결과 스키마 */
 export const sendResult: Schema<SendResult> = sendResultObject;
 
 const setRateInputObject = z.object({
   messagesPerSecond: rate,
 });
+/** `setRate` 입력 스키마. 허용 값은 `rateValues`뿐이다. */
 export const setRateInput: Schema<SetRateInput> = setRateInputObject;
 
 const setSourceSamplingInputObject = z.object({
   milliseconds: sampling,
 });
+/** `setSourceSampling` 입력 스키마. 허용 값은 `samplingValues`뿐이다. */
 export const setSourceSamplingInput: Schema<SetSourceSamplingInput> =
   setSourceSamplingInputObject;
 
+/** 릴레이 상태 스키마. 통전과 고장이 동시에 true인 값은 거부한다. */
 export const relayStatus: Schema<RelayStatus> = z
   .object({ energized: z.boolean(), faulted: z.boolean() })
   .refine(({ energized, faulted }) => !(energized && faulted), {
     error: "Expected a valid relay status.",
   });
 
+/** 릴레이 고장 event 스키마 */
 export const relayFault: Schema<RelayFault> = z.object({
   code: z.literal("RELAY_TRIPPED"),
   message: z.literal("Relay overload simulated."),
 });
 
+/**
+ * RPC 입출력, State, Event의 스키마 map.
+ * `triggerError`는 입력이 없고 반환값이 `undefined`라서 항목이 없다.
+ */
 export const schemas = {
   device: {
     rpc: {

@@ -5,3 +5,10 @@ allowBuilds:
   electron: true
   electron-winstaller: false
   esbuild: true
+# 상위 패키지의 major 범위 밖에 있는 취약점 패치 버전을 강제한다(pnpm audit 기준).
+# basic-ftp: release-it > proxy-agent > ... > get-uri가 ^5.3.1을 요구한다.
+# minimatch: electron-builder의 app-builder-lib(^10.2.5), @electron/universal(^9.0.3)이 쓴다.
+overrides:
+  basic-ftp: ^6.2.4
+  minimatch@^10.2.5: ^11.0.1
+  minimatch@^9.0.3: ^11.0.1

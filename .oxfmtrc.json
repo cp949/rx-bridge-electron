@@ -2,5 +2,13 @@
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 80,
   "sortPackageJson": false,
-  "ignorePatterns": [".superpowers/**"]
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "apps/demo/out/**",
+    "apps/demo/release/**",
+    ".superpowers/**",
+    "_works/**",
+    "pnpm-lock.yaml"
+  ]
 }

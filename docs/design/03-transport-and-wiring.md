@@ -98,7 +98,7 @@ Renderer가 preload 뒤에서 다시 parse하는 이유: `createRendererApi`는 
 
 `bindElectronBridge`가 하는 일:
 
-1. `senderIdentity(event)`: IPC event를 `SenderIdentity { webContentsId, frameId, isMainFrame, origin }`로 번역한다. `frameId`는 `senderFrame.routingId`, `isMainFrame`은 `event.sender.mainFrame === senderFrame`, `origin`은 frame URL의 origin이다. opaque origin(`"null"`)은 `${protocol}//${host}`로 바꾼다(`file:` URL은 `"file://"`). `senderFrame`이 `null`이면 `{ frameId: -1, isMainFrame: false, origin: "invalid://" }`다.
+1. `senderIdentity(event)`: IPC event를 `SenderIdentity { webContentsId, frameId, isMainFrame, origin }`로 번역한다. `frameId`는 `senderFrame.routingId`, `isMainFrame`은 `event.sender.mainFrame === senderFrame`, `origin`은 frame URL의 origin이다. 정규화는 `/main`이 공개하는 `allowedOriginOf(frame.url)` 한 함수가 한다. opaque origin(`"null"`)은 `${protocol}//${host}`로 바꾼다(`file:` URL은 `"file://"`, `app://./index.html`은 `"app://."`). `allowedOrigins` 항목이 이 함수의 결과와 문자열 완전 일치해야 한다([ADR 0028](../adr/0028-small-framework-neutral-helpers.md)). `senderFrame`이 `null`이면 `{ frameId: -1, isMainFrame: false, origin: "invalid://" }`다.
 2. `targetFor(contents, role, allowedOrigins)`: attach 시점에 `AttachedTarget`을 조립한다. `isCurrentMainFrame`(webContents id·main frame 여부·`contents.mainFrame.routingId === sender.frameId`), `isAllowedOrigin`(`allowedOrigins.includes`), `onLifecycle`(navigation commit·`render-process-gone`·`destroyed` 구독)을 담는다. 판정은 이 함수를 호출하는 [04](04-document-session.md)의 `DocumentSessions`가 한다.
 3. 채널 등록: handshake·rpc handler, cancel·control listener. 각 handler는 `server.<method>(senderIdentity(event), value)`를 그대로 호출한다.
 4. `streamSender`: `control` event마다 `event.senderFrame?.send(channels.stream, message)`로 응답 경로를 만든다.

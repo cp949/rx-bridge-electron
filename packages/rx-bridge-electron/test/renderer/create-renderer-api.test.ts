@@ -385,7 +385,7 @@ describe("createRendererApi transport default", () => {
   });
 });
 
-test("public runtime export surface is sealed to createRendererApi, createOpaqueId, RemoteError, snapshotStore", async () => {
+test("public runtime export surface is sealed to createRendererApi, createOpaqueId, RemoteError, snapshotStore, snapshotValue", async () => {
   const publicModule = await import("../../src/renderer/index.js");
 
   expect(Object.keys(publicModule).sort()).toEqual([
@@ -393,6 +393,7 @@ test("public runtime export surface is sealed to createRendererApi, createOpaque
     "createOpaqueId",
     "createRendererApi",
     "snapshotStore",
+    "snapshotValue",
   ]);
 });
 

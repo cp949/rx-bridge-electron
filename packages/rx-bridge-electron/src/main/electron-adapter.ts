@@ -3,7 +3,6 @@ import type {
   IpcMainEvent,
   IpcMainInvokeEvent,
   WebContents,
-  WebFrameMain,
 } from "electron";
 // Named import(`import { ipcMain } from "electron"`)는 Electron 밖(Node 유닛 테스트 등)에서
 // "electron" 패키지가 실행 파일 경로 문자열 하나만 export하기 때문에 ESM 링크 단계에서
@@ -36,9 +35,25 @@ export interface BindElectronBridgeOptions {
   readonly allowedOrigins: readonly string[];
 }
 
-function originOf(frame: WebFrameMain): string {
-  const url = new URL(frame.url);
-  return url.origin === "null" ? `${url.protocol}//${url.host}` : url.origin;
+/**
+ * URL을 `allowedOrigins`와 비교하는 origin 문자열로 정규화한다. adapter가 요청 frame의 URL에
+ * 쓰는 함수와 같다. 그래서 같은 URL을 넘기면 `allowedOrigins`에 넣을 값이 나온다.
+ *
+ * - `http://localhost:5173/index.html` → `http://localhost:5173`
+ * - `app://./index.html` → `app://.` (custom protocol은 `URL.origin`이 `"null"`이라 `프로토콜//호스트`로 조립한다)
+ * - `file:///app/index.html` → `file://` (호스트가 비어 있다)
+ *
+ * 경로·query·hash는 버린다. 비교는 문자열 완전 일치다. 끝의 `/`가 붙은 값은 일치하지 않는다.
+ *
+ * @param url origin을 구할 URL 문자열
+ * @returns `allowedOrigins` 항목과 비교하는 origin 문자열
+ * @throws URL로 해석할 수 없는 문자열이면 `TypeError`
+ */
+export function allowedOriginOf(url: string): string {
+  const parsed = new URL(url);
+  return parsed.origin === "null"
+    ? `${parsed.protocol}//${parsed.host}`
+    : parsed.origin;
 }
 
 function senderIdentity(
@@ -57,7 +72,7 @@ function senderIdentity(
     webContentsId: event.sender.id,
     frameId: frame.routingId,
     isMainFrame: event.sender.mainFrame === frame,
-    origin: originOf(frame),
+    origin: allowedOriginOf(frame.url),
   };
 }
 

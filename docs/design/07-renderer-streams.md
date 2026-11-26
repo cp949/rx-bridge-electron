@@ -193,6 +193,8 @@ unsubscribe·acknowledge 전송의 throw는 삼키고 `transport-failed`(`contro
 
 `RemoteStateClient`가 아닌 입력(사용자 fake 등)은 신호가 없다(`onGenerationOpened`가 `undefined`). 이 경우 합류 없이 `next`·`error`·`complete` 이벤트만으로 동작한다.
 
+`snapshotValue(snapshot)`는 store와 별개의 독립 함수다. `status`가 `current`·`stale`이면 `value`, 아니면 `undefined`를 돌려준다. `RemoteStateSnapshot`은 바뀌지 않는다. `T`에 `undefined`가 있으면 반환 `undefined`가 값 없음과 구분되지 않으므로 `snapshot.status`로 직접 판별한다([ADR 0028](../adr/0028-small-framework-neutral-helpers.md)).
+
 ### 4.6 "generation 열림" 내부 신호
 
 - `LocalGeneration`이 소유하는 listener 집합이다. 모듈 내부 함수 `onGenerationOpened(state, listener)`로만 등록하고 `renderer/index.ts`에서 재export하지 않는다. 공개 타입 `RemoteState`·`RemoteStateSnapshot`에는 노출하지 않는다.
@@ -245,5 +247,5 @@ Main State source의 `complete`·`error`는 Renderer에서 원격 `complete`·`e
 
 ## 7. 관련 문서
 
-- ADR: [0003 State와 Event 전달 의미](../adr/0003-state-and-event-delivery.md), [0006 종료 계약](../adr/0006-shutdown-contract.md), [0020 retire 시 stream 종료 통지](../adr/0020-stream-terminal-on-retire.md), [0022 Renderer 진단](../adr/0022-renderer-diagnostics.md), [0024 `snapshotStore`](../adr/0024-remote-state-snapshot-store.md)
+- ADR: [0003 State와 Event 전달 의미](../adr/0003-state-and-event-delivery.md), [0006 종료 계약](../adr/0006-shutdown-contract.md), [0020 retire 시 stream 종료 통지](../adr/0020-stream-terminal-on-retire.md), [0022 Renderer 진단](../adr/0022-renderer-diagnostics.md), [0024 `snapshotStore`](../adr/0024-remote-state-snapshot-store.md), [0028 작은 helper 함수](../adr/0028-small-framework-neutral-helpers.md)
 - 설계 문서: [02. Renderer API](02-renderer-api.md), [06. Main 스트림 전달](06-stream-delivery.md), [08. Payload와 오류 모델](08-payload-and-errors.md), [10. 종료](10-shutdown.md), [11. 진단](11-diagnostics.md)
