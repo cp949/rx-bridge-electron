@@ -20,11 +20,14 @@ const fixtureRenderer = fileURLToPath(
   new URL("./renderer.html", import.meta.url),
 );
 
-export function bundleMultiWindowFixture(): Promise<BundledFixture> {
-  return bundleFixture(
-    "test/electron/multi-window",
-    "rx-bridge-electron-multi-window",
-  );
+/**
+ * 시험 파일은 병렬로 돌고 번들은 출력 폴더를 비운다.
+ * fixture를 함께 쓰는 파일은 서로 다른 `cacheName`을 넘긴다.
+ */
+export function bundleMultiWindowFixture(
+  cacheName = "rx-bridge-electron-multi-window",
+): Promise<BundledFixture> {
+  return bundleFixture("test/electron/multi-window", cacheName);
 }
 
 export async function launch(fixture: BundledFixture): Promise<ElectronApp> {

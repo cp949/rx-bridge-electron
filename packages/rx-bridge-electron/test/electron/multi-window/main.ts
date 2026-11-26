@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, session } from "electron";
 import {
   BehaviorSubject,
   defer,
@@ -64,6 +64,53 @@ const windows = new Map<Role, BrowserWindow>();
 const navigationBlockers = new Map<Role, (event: Electron.Event) => void>();
 const navigationAttempts = new Map<Role, number>();
 const windowDetach = new Map<Role, () => void>();
+
+/** main frame 이동에서 Electron이 보낸 이벤트. 시험이 "그 사례가 실제로 일어났는가"를 확인한다(ADR 0019). */
+export type NavigationRecord =
+  | { readonly type: "did-start-navigation" }
+  | { readonly type: "did-navigate" }
+  | {
+      readonly type: "did-fail-load";
+      readonly errorCode: number;
+      /** 콜백 시점의 main frame이 이 이벤트의 frame인지. adapter의 retire 조건과 같다. */
+      readonly currentDocument: boolean;
+    }
+  | { readonly type: "did-stop-loading" }
+  | { readonly type: "will-prevent-unload" }
+  | { readonly type: "will-download" }
+  | { readonly type: "render-process-gone" };
+const navigationRecords = new Map<Role, NavigationRecord[]>();
+
+function recordNavigation(role: Role, window: BrowserWindow): void {
+  const contents = window.webContents;
+  const records: NavigationRecord[] = [];
+  navigationRecords.set(role, records);
+  contents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame) records.push({ type: "did-start-navigation" });
+  });
+  contents.on("did-navigate", () => records.push({ type: "did-navigate" }));
+  contents.on(
+    "did-fail-load",
+    (_event, errorCode, _description, _url, isMainFrame, _pid, routingId) => {
+      if (!isMainFrame) return;
+      records.push({
+        type: "did-fail-load",
+        errorCode,
+        currentDocument: contents.mainFrame.routingId === routingId,
+      });
+    },
+  );
+  contents.on("did-stop-loading", () =>
+    records.push({ type: "did-stop-loading" }),
+  );
+  // handler가 `preventDefault`를 부르지 않으면 Renderer의 beforeunload 취소가 유지된다.
+  contents.on("will-prevent-unload", () =>
+    records.push({ type: "will-prevent-unload" }),
+  );
+  contents.on("render-process-gone", () =>
+    records.push({ type: "render-process-gone" }),
+  );
+}
 let bridgeHandle: { dispose(): void } | undefined;
 
 const impl: BridgeImpl<LabBridge> = {
@@ -165,6 +212,11 @@ const probe = {
   disposeServer: () => {
     bridgeHandle?.dispose();
   },
+  navigationRecords: (role: Role) => [...(navigationRecords.get(role) ?? [])],
+  /** 최초 `loadFile`의 기록을 지워 이후 이동만 남긴다. */
+  clearNavigationRecords: (role: Role) => {
+    navigationRecords.get(role)?.splice(0);
+  },
 };
 Object.assign(globalThis, { __rxBridgeProbe: probe });
 export type MultiWindowProbe = typeof probe;
@@ -181,6 +233,14 @@ async function start(): Promise<void> {
   const renderer =
     process.env.RX_BRIDGE_RENDERER ??
     fileURLToPath(new URL("./renderer.html", import.meta.url));
+  // 다운로드는 바로 취소한다. 취소하지 않으면 저장 대화상자가 뜬다. 두 창은 session을 공유한다.
+  session.defaultSession.on("will-download", (_event, item, contents) => {
+    item.cancel();
+    for (const [role, window] of windows) {
+      if (window.webContents === contents)
+        navigationRecords.get(role)?.push({ type: "will-download" });
+    }
+  });
   for (const role of ["editor", "viewer"] as const) {
     const window = new BrowserWindow({
       show: false,
@@ -194,6 +254,7 @@ async function start(): Promise<void> {
       },
     });
     windows.set(role, window);
+    recordNavigation(role, window);
     windowDetach.set(role, bridge.attach(window.webContents, role));
     await window.loadFile(renderer, { query: { role } });
   }
