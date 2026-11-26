@@ -7,15 +7,15 @@
     "dev": "turbo run dev",
     "test": "turbo run test",
     "lint": "oxlint",
-    "format": "prettier --write \"**/*.{ts,tsx,md,json,yml}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,md,json,yml}\"",
+    "format": "oxfmt \"**/*.{ts,tsx,md,json,yml}\"",
+    "format:check": "oxfmt --check \"**/*.{ts,tsx,md,json,yml}\"",
     "check-types": "turbo run check-types",
     "verify": "pnpm format:check && pnpm lint && pnpm check-types && pnpm test && pnpm build",
     "release-it": "pnpm --filter @cp949/rx-bridge-electron exec release-it"
   },
   "devDependencies": {
+    "oxfmt": "0.80.0",
     "oxlint": "^1.95.0",
-    "prettier": "3.9.8",
     "turbo": "^2.11.2",
     "typescript": "6.0.3"
   },

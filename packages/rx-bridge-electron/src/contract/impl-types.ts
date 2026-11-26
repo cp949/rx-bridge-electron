@@ -55,4 +55,6 @@ export interface ScopedEventSource<T> {
 }
 
 export type EventSource<T extends BridgeValue = BridgeValue> =
-  Observable<T> | BroadcastEventSource<T> | ScopedEventSource<T>;
+  | Observable<T>
+  | BroadcastEventSource<T>
+  | ScopedEventSource<T>;

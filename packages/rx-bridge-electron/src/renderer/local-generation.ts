@@ -265,7 +265,8 @@ export function onGenerationOpened<T>(
   listener: () => void,
 ): (() => void) | undefined {
   const local = localGenerations.get(state as RemoteState<unknown>) as
-    LocalGeneration<T> | undefined;
+    | LocalGeneration<T>
+    | undefined;
   return local?.addOpenedListener(listener);
 }
 

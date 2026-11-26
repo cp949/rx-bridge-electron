@@ -1,8 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript"
-  ],
+  "plugins": ["typescript"],
   "categories": {
     "correctness": "off"
   },
@@ -100,12 +98,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "**/*.ts",
-        "**/*.tsx",
-        "**/*.mts",
-        "**/*.cts"
-      ],
+      "files": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
       "rules": {
         "constructor-super": "off",
         "getter-return": "off",
@@ -130,9 +123,7 @@
       }
     },
     {
-      "files": [
-        "**/*.{ts,tsx}"
-      ],
+      "files": ["**/*.{ts,tsx}"],
       "rules": {
         "no-empty": [
           "error",
@@ -162,18 +153,14 @@
           }
         ]
       },
-      "plugins": [
-        "react"
-      ],
+      "plugins": ["react"],
       "env": {
         "browser": true,
         "node": true
       }
     },
     {
-      "files": [
-        "**/test/**/*.{ts,tsx}"
-      ],
+      "files": ["**/test/**/*.{ts,tsx}"],
       "rules": {
         "no-constant-condition": "off",
         "no-unused-vars": "off"
@@ -189,10 +176,7 @@
           {
             "patterns": [
               {
-                "group": [
-                  "../main/*",
-                  "../../main/*"
-                ],
+                "group": ["../main/*", "../../main/*"],
                 "allowTypeImports": true,
                 "message": "preload/protocol/renderer/testing은 src/main/*을 값으로 import할 수 없다(TRP-002: docs/traps/TRP-002-preload-bundle-server-import.md). 타입만 필요하면 `import type`을 쓴다."
               }
@@ -202,19 +186,14 @@
       }
     },
     {
-      "files": [
-        "packages/rx-bridge-electron/src/contract/**/*.ts"
-      ],
+      "files": ["packages/rx-bridge-electron/src/contract/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "patterns": [
               {
-                "group": [
-                  "../main/*",
-                  "../../main/*"
-                ],
+                "group": ["../main/*", "../../main/*"],
                 "message": "contract는 모든 프로세스가 쓰는 계층이라 src/main/*을 타입으로도 import하지 않는다. BridgeImpl이 참조하는 타입은 contract/impl-types.ts에 두고 main이 re-export한다."
               }
             ]

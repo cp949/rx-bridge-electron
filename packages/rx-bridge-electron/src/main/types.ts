@@ -54,7 +54,10 @@ export type RejectReason =
  * 형식 오류(key 없음) 두 경로에서 나오므로 어느 쪽에도 넣지 않는다.
  */
 type KeyedRejectReason =
-  "authorize-denied" | "payload-too-large" | "rpc-limit" | "subscription-limit";
+  | "authorize-denied"
+  | "payload-too-large"
+  | "rpc-limit"
+  | "subscription-limit";
 
 /** 등록 조회 전에 판정되는 사유 — `rejected` 진단에 `key`를 넣지 않는다(ADR 0010 §6). */
 export type UnkeyedRejectReason = Exclude<
