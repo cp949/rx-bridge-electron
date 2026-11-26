@@ -60,19 +60,7 @@ pnpm --filter demo package                          # electron-builder 패키징
 
 ## 릴리스
 
-루트에서 [release-it](https://github.com/release-it/release-it)을 실행해 `@cp949/rx-bridge-electron`을 npm에 배포합니다. 설정은 `packages/rx-bridge-electron/.release-it.json`에 있습니다.
-
-```sh
-npm login
-pnpm release-it --dry-run   # 실제 변경 없이 흐름 확인
-pnpm release-it             # verify → 버전 선택 → npm publish → commit·tag·push
-```
-
-- 시작 전에 `before:init` hook이 패키지의 `pnpm run verify`(build, check-types, test)를 실행합니다.
-- git 사전 검사(작업 트리, upstream, branch, 새 커밋 유무)는 하지 않습니다.
-- publish 뒤 버전 커밋(`chore: v${version}을 배포한다`), tag(`v${version}`), push를 차례로 묻습니다. 커밋은 `packages/rx-bridge-electron/`에서 `git add . --update`로 만들므로 이 디렉터리 안의 추적 중인 다른 변경도 함께 들어갑니다. 작업 트리를 비운 뒤 실행합니다.
-- GitHub Release는 만들지 않습니다.
-- tarball에는 `dist/`, `LICENSE`, `README.md`, `package.json`만 들어갑니다(`files: ["dist"]`).
+`v*` tag를 push하면 GitHub Actions가 `@cp949/rx-bridge-electron`을 npm에 배포합니다. 절차는 [RELEASING.md](RELEASING.md)를 봅니다.
 
 ## 문서
 

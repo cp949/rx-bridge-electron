@@ -1,21 +1,20 @@
 {
   "$schema": "https://unpkg.com/release-it@21/schema/release-it.json",
+  "hooks": {
+    "before:init": "cd ../.. && log=$(mktemp) && if pnpm release:check > \"$log\" 2>&1; then rm -f \"$log\"; else tail -n 100 \"$log\"; echo \"release:check 실패. 전체 로그: $log\"; exit 1; fi"
+  },
   "git": {
-    "requireCleanWorkingDir": false,
-    "requireUpstream": false,
-    "requireBranch": false,
-    "requireCommits": false,
+    "requireCleanWorkingDir": true,
+    "requireUpstream": true,
     "commitMessage": "chore: v${version}을 배포한다",
     "tagName": "v${version}",
+    "tagAnnotation": "@cp949/rx-bridge-electron v${version}",
     "push": true
+  },
+  "npm": {
+    "publish": false
   },
   "github": {
     "release": false
-  },
-  "npm": {
-    "publish": true
-  },
-  "hooks": {
-    "before:init": "pnpm run verify"
   }
 }

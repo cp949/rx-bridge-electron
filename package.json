@@ -11,6 +11,7 @@
     "format:check": "oxfmt --check \"**/*.{ts,tsx,md,json,yml}\"",
     "check-types": "turbo run check-types",
     "verify": "pnpm format:check && pnpm lint && pnpm check-types && pnpm test && pnpm build",
+    "release:check": "pnpm verify && pnpm --filter @cp949/rx-bridge-electron lint:package && cd packages/rx-bridge-electron && npm pack --dry-run",
     "release-it": "pnpm --filter @cp949/rx-bridge-electron exec release-it"
   },
   "devDependencies": {

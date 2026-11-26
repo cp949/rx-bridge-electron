@@ -1,0 +1,91 @@
+name: Release
+
+# v* 태그 push에서 @cp949/rx-bridge-electron을 npm에 배포한다.
+# npm 토큰 없이 trusted publishing(OIDC)으로 인증한다.
+# npmjs.com 패키지 설정의 trusted publisher에 저장소 cp949/rx-bridge-electron과 이 파일명(release.yml)이
+# 등록돼 있어야 한다. 파일명을 바꾸면 등록도 바꾼다.
+# 수동 실행(workflow_dispatch)은 배포 없이 검증과 npm publish --dry-run만 한다.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish @cp949/rx-bridge-electron
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # main 포함 여부를 확인하려면 전체 이력이 필요하다.
+          fetch-depth: 0
+
+      - name: Enable corepack
+        run: corepack enable
+
+      # trusted publishing은 npm CLI 11.5.1 이상이 필요하다. Node 24에 번들된 npm을 쓴다.
+      # registry-url은 지정하지 않는다. 지정하면 토큰 자리표시자가 담긴 .npmrc가 만들어져 OIDC 인증을 가린다.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.18.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 시험이 동시에 Electron binary를 내려받으면 ETXTBSY가 날 수 있다. 먼저 받아 둔다.
+      - name: Install Electron binary
+        run: pnpm --filter demo exec install-electron --no
+
+      # main에 병합되지 않은 커밋의 태그는 배포하지 않는다.
+      - name: Check tag commit is on main
+        if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      # 태그와 package.json 버전이 다르면 배포하지 않는다.
+      - name: Check tag matches package version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./packages/rx-bridge-electron/package.json').version")"
+
+      # verify(빌드 포함), lint:package, npm pack --dry-run을 수행한다.
+      - name: Verify release gates
+        run: xvfb-run -a pnpm release:check
+
+      - name: Package demo app
+        run: pnpm --filter demo exec electron-builder --config electron-builder.yml --dir --linux --publish never
+
+      - name: Test packaged demo app
+        run: xvfb-run -a pnpm --filter demo test:electron:packaged
+
+      # 태그 push에서만 실제로 배포한다.
+      # prepublishOnly가 dist를 다시 빌드한다.
+      - name: Publish
+        if: github.ref_type == 'tag'
+        working-directory: packages/rx-bridge-electron
+        run: npm publish --provenance --access public
+
+      # 수동 실행은 배포 없이 --dry-run만 한다.
+      # npm은 배포된 버전의 --dry-run도 거부한다. 그 경우는 건너뛴다.
+      - name: Publish (dry-run)
+        if: github.ref_type != 'tag'
+        working-directory: packages/rx-bridge-electron
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "@cp949/rx-bridge-electron@$version" version | grep -q .; then
+            echo "$version 버전은 이미 배포됐다. publish dry-run을 건너뛴다."
+          else
+            npm publish --provenance --access public --dry-run
+          fi

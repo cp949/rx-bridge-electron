@@ -32,6 +32,8 @@
   },
   "scripts": {
     "build": "tsdown",
+    "prepublishOnly": "pnpm build",
+    "lint:package": "npx --yes publint@0.3.25 . && npx --yes @arethetypeswrong/cli@0.18.5 --pack . --profile esm-only",
     "check-types": "tsc --noEmit",
     "test": "vitest run",
     "test:soak": "pnpm build && vitest run --config vitest.soak.config.ts",
