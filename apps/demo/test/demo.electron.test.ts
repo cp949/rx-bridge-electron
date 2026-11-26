@@ -20,13 +20,24 @@ async function launchDemo(): Promise<ElectronApplication> {
         args: [unpackagedMain, "--disable-gpu"],
       });
 }
+// renderer는 bridge 연결 후에 화면을 그린다. 창이 열린 직후에는 label이 없을 수 있어 다시 확인한다.
 async function windowFor(
   app: ElectronApplication,
   label: string,
 ): Promise<Page> {
-  for (const page of await app.windows())
-    if (await page.getByText(label, { exact: true }).count()) return page;
-  throw new Error(`${label} window missing`);
+  let found: Page | undefined;
+  await expect
+    .poll(
+      async () => {
+        for (const page of app.windows())
+          if (await page.getByText(label, { exact: true }).count())
+            found = page;
+        return found;
+      },
+      { message: `${label} window missing`, timeout: 10_000 },
+    )
+    .toBeDefined();
+  return found!;
 }
 const target = packaged ? "packaged" : "development";
 describe(`${target} Virtual Device Monitor`, () => {
