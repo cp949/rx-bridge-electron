@@ -46,7 +46,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # 시험이 동시에 Electron binary를 내려받으면 ETXTBSY가 날 수 있다. 먼저 받아 둔다.
+      # Electron은 처음 쓸 때 binary를 내려받는다. 시험이 동시에 받으면 실행 경로가 깨져 실패한다. 먼저 받아 둔다.
       - name: Install Electron binary
         run: pnpm --filter demo exec install-electron --no
 

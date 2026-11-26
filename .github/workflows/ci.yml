@@ -25,6 +25,8 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+      # Electron은 처음 쓸 때 binary를 내려받는다. 시험이 동시에 받으면 실행 경로가 깨져 실패한다. 먼저 받아 둔다.
+      - run: pnpm --filter demo exec install-electron --no
       - run: xvfb-run -a pnpm verify
       - run: pnpm --filter demo exec electron-builder --config electron-builder.yml --dir --linux --publish never
       - run: xvfb-run -a pnpm --filter demo test:electron:packaged
