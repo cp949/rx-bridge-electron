@@ -36,7 +36,7 @@ import해 발생했다. Symbol을 런타임 import가 없는 `src/main/diagnosti
 
 ## 탐지/회피
 
-- eslint `@typescript-eslint/no-restricted-imports`(루트 `eslint.config.js`)가
+- oxlint `no-restricted-imports`(루트 `.oxlintrc.json`)가
   `src/{preload,protocol,renderer}/**`에서 `../main/*`·`../../main/*`의 **값** import를 에러로 잡는다
   (`import type`은 허용). 이 guard가 재발을 구조적으로 막는 주 탐지 수단이다.
 - `pnpm build` 뒤 preload 번들과 그 chunk에 `rxjs`가 없는지 확인한다(보조 탐지):
