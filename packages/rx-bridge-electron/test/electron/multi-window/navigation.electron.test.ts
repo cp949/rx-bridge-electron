@@ -295,25 +295,32 @@ describe("Electron main frame navigation (ADR 0019)", () => {
     await expectSubscribedSession();
 
     await inEditorContents("crash");
-    await expect.poll(recordTypes).toContain("render-process-gone");
+    // core dump가 켜진 환경에서는 `render-process-gone`이 늦다. 기본 poll 한도 1초를 넘는다.
+    // reload 뒤의 대기도 새 renderer process의 시작을 기다리므로 같은 한도를 쓴다.
+    const processWait = { timeout: 20_000 };
+    await expect
+      .poll(recordTypes, processWait)
+      .toContain("render-process-gone");
 
     // reload 전에 확인한다. reload의 `did-navigate`도 retire하므로 뒤에서 보면 구분되지 않는다.
     expect(await recordTypes()).not.toContain("did-navigate");
     await expectOldSessionRetired();
 
     await inEditorContents("reload");
-    await expect.poll(recordTypes).toContain("did-navigate");
+    await expect.poll(recordTypes, processWait).toContain("did-navigate");
     // crash를 겪은 Playwright `Page`는 다시 쓸 수 없다. Main에서 새 문서를 실행한다.
     await expect
-      .poll(() =>
-        runInEditor(
-          'globalThis.fixtureRenderer?.call("ping", "after-crash") ?? null',
-        ),
+      .poll(
+        () =>
+          runInEditor(
+            'globalThis.fixtureRenderer?.call("ping", "after-crash") ?? null',
+          ),
+        processWait,
       )
       .toEqual({ ok: true, value: "pong:after-crash" });
     await expect(
       app!.evaluate(() => globalThis.__rxBridgeProbe.snapshot()),
     ).resolves.toMatchObject({ sessions: 2 });
     expect(await sessionClosedCount()).toBe(1);
-  });
+  }, 40_000);
 });
