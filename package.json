@@ -6,7 +6,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "test": "turbo run test",
-    "lint": "turbo run lint",
+    "lint": "oxlint",
     "format": "prettier --write \"**/*.{ts,tsx,md,json,yml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,md,json,yml}\"",
     "check-types": "turbo run check-types",
@@ -14,15 +14,10 @@
     "release-it": "pnpm --filter @cp949/rx-bridge-electron exec release-it"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "eslint": "^10.11.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.7",
-    "globals": "^17.12.0",
+    "oxlint": "^1.95.0",
     "prettier": "3.9.8",
     "turbo": "^2.11.2",
-    "typescript": "6.0.3",
-    "typescript-eslint": "^8.70.1"
+    "typescript": "6.0.3"
   },
   "packageManager": "pnpm@11.25.0",
   "engines": {
