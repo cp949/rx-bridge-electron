@@ -5,10 +5,14 @@ allowBuilds:
   electron: true
   electron-winstaller: false
   esbuild: true
-# 상위 패키지의 major 범위 밖에 있는 취약점 패치 버전을 강제한다(pnpm audit 기준).
+# pnpm audit에서 확인한 보안 패치 버전을 적용한다.
 # basic-ftp: release-it > proxy-agent > ... > get-uri가 ^5.3.1을 요구한다.
 # minimatch: electron-builder의 app-builder-lib(^10.2.5), @electron/universal(^9.0.3)이 쓴다.
+# tar: app-builder-lib와 node-gyp의 7.x 요구 범위를 8.x 보안 패치로 올린다.
 overrides:
+  app-builder-lib>tar@^7: ^8.0.2
   basic-ftp: ^6.2.4
+  cross-spawn@^7: ^7.1.0
   minimatch@^10.2.5: ^11.0.1
   minimatch@^9.0.3: ^11.0.1
+  node-gyp>tar@^7: ^8.0.2
