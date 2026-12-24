@@ -34,6 +34,9 @@ readonly FIND_EXPR=(
   -print0
 )
 
+echo "rm -rf ./apps/demo/release"
+rm -rf ./apps/demo/release
+
 removed=0
 while IFS= read -r -d '' path; do
   relative_path="${path#"$REPO_ROOT/"}"

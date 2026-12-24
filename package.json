@@ -15,9 +15,9 @@
     "release-it": "pnpm --filter @cp949/rx-bridge-electron exec release-it"
   },
   "devDependencies": {
-    "oxfmt": "0.81.0",
-    "oxlint": "^1.96.0",
-    "turbo": "^2.11.13",
+    "oxfmt": "0.82.0",
+    "oxlint": "^1.97.0",
+    "turbo": "^2.11.14",
     "typescript": "7.0.2"
   },
   "packageManager": "pnpm@11.25.0",
