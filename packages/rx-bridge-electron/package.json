@@ -40,12 +40,12 @@
     "verify": "pnpm build && pnpm check-types && pnpm test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@vitest/coverage-v8": "^5.1.2",
-    "electron": "^45.7.0",
-    "release-it": "^21.2.0",
+    "electron": "^45.8.2",
+    "release-it": "^21.3.0",
     "rxjs": "^7.8.2",
-    "tsdown": "^0.23.10",
+    "tsdown": "^0.23.12",
     "vitest": "^5.1.2"
   },
   "peerDependencies": {

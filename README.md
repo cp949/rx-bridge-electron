@@ -18,7 +18,7 @@ pnpm workspace와 Turborepo로 관리합니다. 작업 목록과 다음 요구�
 ## 요구 사항
 
 - Node.js `>=24`
-- pnpm `11.25.0` (`packageManager` 필드 기준)
+- pnpm `12.31.0` (`packageManager` 필드 기준)
 - Linux에서 Electron test를 돌리려면 display가 필요합니다. 화면이 없는 환경에서는 `xvfb-run -a`로 감쌉니다.
 
 ## 개발
